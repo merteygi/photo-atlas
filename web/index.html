@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Photo Atlas</title>
+<link rel="stylesheet" href="leaf.css"><link rel="stylesheet" href="app.css">
+<div id="map"></div><div id="space" hidden><canvas id="stars"></canvas><canvas id="earth" aria-label="Earth. Drag to rotate and scroll to zoom."></canvas><div id="orbits"></div></div><div id="switcher" class="float" hidden><button id="sphere">Globe</button><button id="flat">Map</button><button id="spin" title="Pause rotation">Ⅱ</button></div>
+<header><div class="brand"><div class="logo"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="4"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-3 3 2 4-5 5 5"/></svg></div>Photo Atlas</div>
+<nav><button id="places" class="active">Places</button><button id="library">Library</button><button id="albums">Albums</button><button id="faves">Favourites</button></nav>
+<select id="source" aria-label="Photo source" hidden><option value="">All sources</option></select><button id="tagButton" aria-controls="picker" aria-expanded="false">Tags ▾</button><select id="year" aria-label="Filter by year"><option value="">All years</option></select><input id="q" type="search" placeholder="Search trips, tags or dates" aria-label="Search photos"></header>
+<div id="picker" class="float" hidden role="region" aria-label="Tag filters">
+<div class="tagtop"><strong>Tags</strong><button id="resetTags">Clear tags</button><button id="doneTags">Done</button></div>
+<input type="search" id="findTag" placeholder="Find a tag…" aria-label="Find a tag">
+<p>Photos must match all selected tags.</p><div id="options"></div><div id="matchCount"></div></div>
+<div id="count" class="float"><h1 id="total">Opening map…</h1><p id="subtitle"></p></div>
+<div id="detailLevel" class="float"><select id="density" aria-label="Place label density"><option value="0.5">Fewer labels</option><option value="1.25" selected>City labels</option><option value="2.6">More labels</option></select></div>
+<div id="tools" class="float"><button id="plus" title="Zoom in">+</button><button id="minus" title="Zoom out">−</button><button id="fit" title="Fit all places">⌖</button></div><div id="empty" hidden></div>
+<div id="grid" hidden><div id="heading"><div><h1 id="headingText"></h1><p id="detail"></p></div><button id="closer">Zoom to area</button><button id="back">Back to map</button></div><main></main></div>
+<div id="viewer" hidden><div class="bar"><button id="close" title="Close (Esc)">×</button><div id="title"></div><button id="star" title="Favourite (F)">♡</button><button id="full" title="Full screen">⛶</button></div><div id="frame"><p id="loading">Loading…</p><img id="large" alt=""><button id="prev">‹</button><button id="next">›</button></div><div class="bar"><div id="meta"></div><button id="locate" title="Show on map">⌖</button></div></div>
+<script src="leaf.js"></script><script src="app.js"></script></html>
