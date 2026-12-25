@@ -1,0 +1,25 @@
+# Allow only the distribution files. Review each new exception.
+*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/dashboard.py
+!/scan.py
+!/test_dashboard.py
+!/web/
+!/web/index.html
+!/web/app.js
+!/web/app.css
+!/web/earth.jpg
+!/web/world.json
+!/web/leaf.js
+!/web/leaf.css
+!/web/COPYING
+!/web/COPYING.LESSER
+!/web/CREDITS.txt
+!/LICENSE
+!/demo.py
+!/preview.jpg
+!/.github/
+!/.github/workflows/
+!/.github/workflows/tests.yml
