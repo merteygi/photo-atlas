@@ -79,6 +79,8 @@ def inspect_photo(p):
 
 
 def index(base, label, cache):
+    # Normalize Windows short paths and other aliases before containment checks.
+    base = Path(base).resolve(strict=True)
     paths = []
     errors = []
     print(f"Listing {label} ...", flush=True)

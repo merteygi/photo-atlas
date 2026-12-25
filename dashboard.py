@@ -96,6 +96,7 @@ class Server(ThreadingHTTPServer):
 
 
 def read_sources(paths, storage):
+    storage = Path(storage).resolve()
     roots = {}
     for i, raw in enumerate(paths, 1):
         p = raw.expanduser()
