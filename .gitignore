@@ -43,3 +43,6 @@
 
 !/locations.py
 !/test_locations.py
+
+!/web/city-search.js
+!/test_cities.js

@@ -88,7 +88,7 @@ function loadTags(){
 }
 function matchesContext(p,terms,y){
  const src=$('source').value
- return (!src||p.source===src)&&(!y||p.year===y)&&terms.every(t=>p.key.includes(t))&&(mode!='faves'||fav.has(p.h))&&(!scope||scope.has(p.i))
+ return (!src||p.source===src)&&(!y||p.year===y)&&terms.every(options=>options.some(t=>p.key.includes(t)))&&(mode!='faves'||fav.has(p.h))&&(!scope||scope.has(p.i))
 }
 function selectedTags(p){for(let id of chosen)if(!p.tagIDs.includes(id))return false;return true}
 function tagOptions(){
@@ -126,7 +126,7 @@ document.addEventListener('pointerdown',e=>{if(!$('picker').hidden&&!$('picker')
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('picker').hidden)toggleTags(false)})
 
 function filter(){
- let terms=norm($('q').value).trim().split(/\s+/),year=$('year').value
+ let terms=norm($('q').value).trim().split(/\s+/).map(CitySearch.alternatives),year=$('year').value
  shown=items.filter(p=>matchesContext(p,terms,year)&&selectedTags(p))
  if(mode!=='albums'&&mode!=='album'){
   const unique=new Map()
@@ -640,22 +640,24 @@ function editLocation(album,batch=null){
  editorMap.setView(center?[center.lat,center.lon]:[25,10],center?8:1,{animate:false})
  if(saved)setPoint(saved.lat,saved.lon,saved.name)
  $('citySearch').focus()
+ findCities??=CitySearch.create(cities)
 }
-$('citySearch').oninput=()=>{
+let findCities,searchRequest=0
+$('citySearch').oninput=async()=>{
+ const request=++searchRequest
  const list=$('cityList'),query=norm($('citySearch').value.trim())
  list.replaceChildren()
  if(!query)return
- function offer(a,b,name){
-  const btn=add(list,'button','', (name||'Coordinates')+' · '+a.toFixed(4)+', '+b.toFixed(4))
+ function offer(a,b,name,kind){
+  const btn=add(list,'button','', (kind==='suggestion'?'Similar spelling · ':kind==='alias'?'Alternate name · ':'')+(name||'Coordinates')+' · '+a.toFixed(4)+', '+b.toFixed(4))
   btn.onclick=()=>{setPoint(a,b,name,true);list.replaceChildren();$('citySearch').value=''}
  }
  const pair=query.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/)
  if(pair&&Math.abs(+pair[1])<=85&&Math.abs(+pair[2])<=180)offer(+pair[1],+pair[2],'')
  else{
-  const term=({bucuresti:'bucharest',bukres:'bucharest'})[query]||query
-  const matches=cities.filter(c=>norm(c[2]).startsWith(term))
-  matches.sort((a,b)=>Number(norm(b[2])===term)-Number(norm(a[2])===term))
-  for(const [a,b,name] of matches.slice(0,8))offer(a,b,name)
+  const search=await findCities
+  if(request!==searchRequest||!$('locationDialog').open||query!==norm($('citySearch').value.trim()))return
+  for(const {row:[a,b,name],kind} of search(query))offer(a,b,name,kind)
  }
  if(!list.children.length)add(list,'p','placeHint','No match. Click the map or enter decimal coordinates.')
 }

@@ -127,3 +127,9 @@ Open Library, an album, Favourites or a place. Choose **Select photos** and clic
 Choose **Set location**, review the number of unique targets, then click a point or search for a city. Recorded GPS is protected. Exact copies share one photo pin. The editor asks before replacing existing photo pins. Select the same group and use **Remove photo pins** to fall back to album defaults. Removing a replacement does not recover an older individual pin.
 
 A group save uses one local SQLite transaction for up to 50,000 unique photos. It does not rescan the folders. The viewer keeps the loaded thumbnails in place unless a text search must be reapplied.
+
+### Offline city search
+
+Try **Nessebar** for Nesebar, **Bükreş** for Bucharest, or **Izmir** for İzmir. The picker ranks exact names first, recognizes a curated list of alternative spellings and offers similar spellings for longer queries with one typo. Check the coordinates before choosing between places with the same name. Only a deliberate selection and save updates a pin.
+
+Library search also recognizes supported single-word aliases in existing text. It does not reverse-geocode photos. The city index is built locally in small batches when the location editor first opens. No new scan or online lookup is needed. Run `node test_cities.js` to test against the bundled city list.

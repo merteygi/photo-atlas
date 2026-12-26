@@ -339,6 +339,7 @@ if __name__ == "__main__":
             ("", "text/html; charset=utf-8"),
             ("app.css", "text/css; charset=utf-8"),
             ("earth.jpg", "image/jpeg"),
+            ("city-search.js", "application/javascript; charset=utf-8"),
             ("app.js", "application/javascript; charset=utf-8"),
             ("leaf.js", "application/javascript"),
             ("leaf.css", "text/css"),
