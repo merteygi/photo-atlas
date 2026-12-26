@@ -78,7 +78,7 @@ def inspect_photo(p):
     )
 
 
-def index(base, label, cache):
+def list_photos(base, label):
     # Normalize Windows short paths and other aliases before containment checks.
     base = Path(base).resolve(strict=True)
     paths = []
@@ -108,6 +108,52 @@ def index(base, label, cache):
                 ".avif",
             }:
                 paths.append(parent / n)
+    return paths, errors
+
+
+def identity_for(path, relative):
+    return str(path) if relative is None else "ssd:" + path.relative_to(relative).as_posix()
+
+
+class Progress:
+    """Estimate the whole batch using separate observed costs for hits and misses."""
+    def __init__(self, batches, cache, relative, report=print):
+        known = set()
+        cache.mkdir(parents=True, exist_ok=True)
+        with contextlib.closing(sqlite3.connect(cache / "sources.sqlite")) as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='photos'").fetchone():
+                known = {row[0] for row in db.execute("SELECT path FROM photos")}
+        self.expected = {p for paths, _ in batches for p in paths if identity_for(p, relative) in known}
+        self.total = sum(len(paths) for paths, _ in batches)
+        self.count = [0, 0]
+        self.seconds = [0., 0.]
+        self.report = report
+        self.start = self.last = time.monotonic()
+
+    def tick(self, path, hit):
+        now = time.monotonic()
+        k = int(hit)
+        self.expected.discard(path)
+        self.seconds[k] += now - self.last
+        self.count[k] += 1
+        self.last = now
+
+    def summary(self):
+        done = sum(self.count)
+        left = self.total - done
+        cached = len(self.expected)
+        avg = sum(self.seconds) / max(done, 1)
+        rates = [secs/n if n else avg for secs,n in zip(self.seconds,self.count)]
+        seconds = max(1, round((left-cached)*rates[0] + cached*rates[1])) if left else 0
+        eta = time.strftime("%H:%M:%S", time.localtime(time.time()+seconds))
+        h, rem = divmod(seconds,3600)
+        return (f"overall {done:,}/{self.total:,} | remaining ~{h:02}:{rem//60:02}:{rem%60:02}"
+                f" | estimated finish {eta}")
+
+
+def index(base, label, cache, relative=None, batch=None, progress=None):
+    base = Path(base).resolve(strict=True)
+    paths, errors = batch if batch is not None else list_photos(base, label)
     cache.mkdir(parents=True, exist_ok=True)
     result = []
     new = 0
@@ -117,6 +163,7 @@ def index(base, label, cache):
             "CREATE TABLE IF NOT EXISTS photos(path TEXT PRIMARY KEY, signature TEXT, data TEXT)"
         )
         for i, p in enumerate(paths, 1):
+            hit = False
             try:
                 if (
                     linked(p)
@@ -126,11 +173,15 @@ def index(base, label, cache):
                     continue
                 st = p.stat()
                 key = f"{st.st_size}:{st.st_mtime_ns}:{st.st_ctime_ns}:{st.st_ino}"
+                identity = identity_for(p, relative)
+                if relative is not None:
+                    key = f"{st.st_size}:{st.st_mtime_ns}"
                 row = db.execute(
                     "SELECT data FROM photos WHERE path=? AND signature=?",
-                    (str(p), key),
+                    (identity, key),
                 ).fetchone()
                 if row:
+                    hit = True
                     r = json.loads(row[0])
                 else:
                     r = inspect_photo(p)
@@ -142,7 +193,7 @@ def index(base, label, cache):
                         raise ValueError("File changed")
                     db.execute(
                         "INSERT OR REPLACE INTO photos VALUES (?,?,?)",
-                        (str(p), key, json.dumps(r)),
+                        (identity, key, json.dumps(r)),
                     )
                     new += 1
                 tags = ["photo", r["cam"], p.suffix[1:].upper(), r["note"], r["shape"]]
@@ -166,13 +217,18 @@ def index(base, label, cache):
                 if len(errors) < 3:
                     print("Skipped", type(e).__name__)
                 errors.append(type(e).__name__)
+            finally:
+                if progress:
+                    progress.tick(p, hit)
             now = time.monotonic()
-            if now - last >= 3 or i % 100 == 0:
+            if now - last >= 3 or i % 100 == 0 or i == len(paths):
                 db.commit()
-                print(
-                    f"{label} | {i:,}/{len(paths):,} | {new:,} new | elapsed {int(now-start)}s",
-                    flush=True,
-                )
+                line = f"{label} | {i:,}/{len(paths):,} | {new:,} new | elapsed {int(now-start)}s"
+                if progress:
+                    line += " | " + progress.summary()
+                    progress.report(line)
+                else:
+                    print(line, flush=True)
                 last = now
         db.commit()
     print(

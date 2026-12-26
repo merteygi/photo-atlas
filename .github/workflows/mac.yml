@@ -1,0 +1,57 @@
+name: macOS viewer
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+      - name: Verify architecture and install locked wheels
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          python -m venv .build
+          .build/bin/python -m pip install --only-binary=:all: --require-hashes -r mac-${{ matrix.arch }}.lock
+          .build/bin/python -m pip check
+          .build/bin/python -c 'import tkinter'
+      - name: Tests and Mac app build
+        run: |
+          .build/bin/python -m unittest -v
+          .build/bin/python -m PyInstaller --windowed --onedir --name PhotoAtlas --exclude-module PIL.ImageMath --exclude-module PIL._imagingmath --add-data "web:web" dashboard.py
+          codesign --force --deep --sign - dist/PhotoAtlas.app
+          codesign --verify --deep --strict dist/PhotoAtlas.app
+      - name: Test packaged viewer
+        run: .build/bin/python smoke.py
+      - name: Audit locked dependencies
+        run: |
+          python -m pip install --only-binary=:all: pip-audit==2.10.1
+          python audit_candidate.py mac-${{ matrix.arch }}.lock
+      - name: Preserve bundle links inside a disk image
+        run: |
+          mkdir candidate
+          cp SECURITY.md PRIVACY.md mac-${{ matrix.arch }}.lock candidate/
+          ditto dist/PhotoAtlas.app candidate/PhotoAtlas.app
+          hdiutil create -srcfolder candidate -volname "Photo Atlas" -format UDZO PhotoAtlas-${{ matrix.arch }}.dmg
+          hdiutil verify PhotoAtlas-${{ matrix.arch }}.dmg
+          shasum -a 256 PhotoAtlas-*.dmg | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: mac-preview-${{ matrix.arch }}
+          retention-days: 7
+          path: |
+            PhotoAtlas-*.dmg
+            SHA256SUMS.txt

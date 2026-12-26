@@ -105,5 +105,39 @@ class FolderTest(unittest.TestCase):
             )
 
 
+
+
+class EstimateTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = [dict(source="Camera", path=f"Trip/{i}.jpg", cam="Example",
+                          note="EXIF", stamp=f"2026-01-01T10:0{i}:00", h=str(i),
+                          lat=None if i == 1 else 52, lon=None if i == 1 else 5+i/10000)
+                     for i in range(3)]
+
+    def test_suggestion_never_changes_original(self):
+        result = dashboard.suggest_locations(self.rows[::-1])
+        self.assertEqual(result[1]["suggestion"], [52, 5])
+        self.assertIsNone(result[1]["lat"])
+        self.assertNotIn("suggestion", self.rows[1])
+        self.assertNotIn("suggestion", result[0])
+
+    def test_reject_weak_evidence(self):
+        for change in (dict(source="Other"),dict(cam="Other"),dict(cam=""),
+                       dict(path="Other/x.jpg"),dict(note="Filename date"),
+                       dict(stamp="2026-01-01T10:00:00")):
+            with self.subTest(change=change):
+                rows = [dict(row) for row in self.rows]
+                rows[1].update(change)
+                self.assertFalse(any("suggestion" in r for r in dashboard.suggest_locations(rows)))
+        for change in (dict(h="0"),dict(lon=6),dict(stamp="2026-01-01T10:02:01")):
+            rows = self.rows[:2]+[dict(self.rows[2], **change)]
+            self.assertNotIn("suggestion", dashboard.suggest_locations(rows)[1])
+        self.assertNotIn("suggestion", dashboard.suggest_locations(self.rows[:2])[1])
+        repeated = self.rows + [dict(self.rows[0])]
+        self.assertIn("suggestion", dashboard.suggest_locations(repeated)[1])
+        conflict = dict(self.rows[0],lon=7)
+        self.assertNotIn("suggestion", dashboard.suggest_locations(self.rows+[conflict])[1])
+
+
 if __name__ == "__main__":
     unittest.main()
