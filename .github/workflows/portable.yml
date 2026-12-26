@@ -37,7 +37,14 @@ jobs:
       - name: Require active Defender and scan before export
         run: |
           $status = Get-MpComputerStatus -ErrorAction Stop
-          if (!$status.AntivirusEnabled -or !$status.RealTimeProtectionEnabled -or $status.AntivirusSignatureAge -gt 2) {
+          $status | Select-Object AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureAge
+          if (!$status.AntivirusEnabled) { throw 'Defender antivirus unavailable' }
+          if ($null -eq $status.AntivirusSignatureAge -or $status.AntivirusSignatureAge -gt 2) {
+            Update-MpSignature -ErrorAction Stop
+            $status = Get-MpComputerStatus -ErrorAction Stop
+          }
+          if (!$status.AntivirusEnabled -or !$status.RealTimeProtectionEnabled -or
+              $null -eq $status.AntivirusSignatureAge -or $status.AntivirusSignatureAge -gt 2) {
             throw 'Active and up-to-date Defender required'
           }
           $scanner = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
