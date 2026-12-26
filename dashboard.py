@@ -128,6 +128,10 @@ def read_sources(paths, storage):
 
 
 if __name__ == "__main__":
+    if FROZEN:
+        from importlib.util import find_spec
+        if any(find_spec(name) for name in ("PIL.ImageMath", "PIL._imagingmath")):
+            sys.exit("Unexpected image arithmetic components in portable build.")
     ap = argparse.ArgumentParser(description="Browse local photos in your browser.")
     ap.add_argument(
         "folders", type=Path, nargs="*" if FROZEN else "+", help="One or more separate photo folders"
