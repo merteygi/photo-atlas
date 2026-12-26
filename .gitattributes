@@ -1,0 +1,5 @@
+# Exclude bundled third-party libraries and geographic data from language statistics.
+web/leaf.js linguist-vendored
+web/leaf.css linguist-vendored
+web/world.json linguist-vendored
+web/earth.jpg linguist-vendored
