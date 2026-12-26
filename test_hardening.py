@@ -108,6 +108,19 @@ class DrivePolicy(unittest.TestCase):
         with patch.object(portable, "choose", return_value=[other]):
             self.assertEqual(portable.review_saved(self.library, state), ([other], {}))
 
+    def test_cache_root_must_not_redirect(self):
+        real = scan.linked
+        with patch.object(scan, "linked", side_effect=lambda p: p == self.data or real(p)):
+            with self.assertRaises(SystemExit):
+                portable.check_cache(self.data)
+
+    def test_redirected_parent_blocks_first_cache_creation(self):
+        fresh = self.library / "NewCache"
+        with patch.object(Path, "resolve", return_value=self.album):
+            with self.assertRaises(SystemExit):
+                portable.check_cache(fresh)
+        self.assertFalse(fresh.exists())
+
     def test_cache_uses_trusted_schema_off(self):
         with contextlib.closing(guards.connect(self.data/"sources.sqlite")) as db:
             self.assertEqual(db.execute("PRAGMA trusted_schema").fetchone(), (0,))

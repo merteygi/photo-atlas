@@ -8,6 +8,10 @@ from picker import choose
 
 def check_cache(base):
     # Reject redirected cache writes, including SQLite journal files.
+    # Check the resolved application parent even before the first cache write.
+    # Reject redirected parents as well as symlinks at the cache root.
+    if base.parent.absolute() != base.parent.resolve():
+        raise SystemExit("Unsafe cache parent.")
     if not os.path.lexists(base):
         return
     def failed(error):

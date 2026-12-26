@@ -38,7 +38,11 @@ class Security(unittest.TestCase):
 
     def test_cache(self):
         with tempfile.TemporaryDirectory() as d:
-            base = Path(d)
+            # Portable storage lives under an already resolved application path.
+            # The system temp parent can itself be an OS alias or short name.
+            base = Path(d).resolve(strict=True) / "PhotoAtlasData"
+            portable.check_cache(base)
+            base.mkdir()
             portable.check_cache(base)
             (base / "sources.sqlite").touch()
             with patch("scan.linked", side_effect=lambda p: p.name == "sources.sqlite"):
