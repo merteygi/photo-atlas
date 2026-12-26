@@ -37,19 +37,20 @@ jobs:
       - name: Require active Defender and scan before export
         run: |
           $status = Get-MpComputerStatus -ErrorAction Stop
-          $status | Select-Object AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureAge
+          $status | Select-Object AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureAge | Format-List | Out-Host
           if (!$status.AntivirusEnabled) { throw 'Defender antivirus unavailable' }
           if ($null -eq $status.AntivirusSignatureAge -or $status.AntivirusSignatureAge -gt 2) {
             Update-MpSignature -ErrorAction Stop
             $status = Get-MpComputerStatus -ErrorAction Stop
           }
-          if (!$status.AntivirusEnabled -or !$status.RealTimeProtectionEnabled -or
+          if (!$status.AntivirusEnabled -or
               $null -eq $status.AntivirusSignatureAge -or $status.AntivirusSignatureAge -gt 2) {
             throw 'Active and up-to-date Defender required'
           }
           $scanner = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
           & $scanner -Scan -ScanType 3 -File (Resolve-Path dist/PhotoAtlas).Path -DisableRemediation
           if ($LASTEXITCODE -ne 0) { throw 'Scan failed or detection reported' }
+          if (!$status.RealTimeProtectionEnabled) { throw 'Real-time protection required for export' }
       - name: Audit locked dependencies
         if: ${{ !cancelled() }}
         run: |
