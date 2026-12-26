@@ -46,3 +46,7 @@
 
 !/web/city-search.js
 !/test_cities.js
+
+!/guards.py
+!/test_hardening.py
+!/tests.lock

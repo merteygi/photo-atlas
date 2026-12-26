@@ -103,10 +103,14 @@ def choose(initial=()):
     ui.title("Photo Atlas")
     paths = list(initial)
     result = []
-    Label(ui, text="Choose photo folders", font=("", 16, "bold")).pack(pady=12)
+    Label(ui, text="Review saved folders before opening" if initial else "Choose photo folders", font=("", 16, "bold")).pack(pady=12)
     Label(ui, text="Use Ctrl (Mac: Command) or Shift to select several. Add more from other locations.").pack(padx=16)
     box = Listbox(ui, width=76, height=10, selectmode="extended")
-    box.pack(fill="both", expand=True, padx=16, pady=12)
+    box.pack(fill="both", expand=True, padx=16, pady=(12, 0))
+    from tkinter import Scrollbar
+    scroll = Scrollbar(ui, orient="horizontal", command=box.xview)
+    box.config(xscrollcommand=scroll.set)
+    scroll.pack(fill="x", padx=16, pady=(0, 6))
     bar = Frame(ui)
     bar.pack(fill="x", padx=12, pady=12)
 

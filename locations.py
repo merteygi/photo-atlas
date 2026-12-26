@@ -2,7 +2,7 @@
 import contextlib
 import hashlib
 import math
-import sqlite3
+import guards
 
 
 def album_id(source, path):
@@ -25,8 +25,7 @@ def places(storage, allowed, change=None):
     dbpath = storage / "locations.sqlite"
     if change is None and not dbpath.exists():
         return {}
-    with contextlib.closing(sqlite3.connect(dbpath)) as db, db:
-        db.execute("PRAGMA trusted_schema=OFF")
+    with contextlib.closing(guards.connect(dbpath)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS places (id TEXT PRIMARY KEY, lat REAL, lon REAL, name TEXT)")
         if change is not None:
             batch = "ids" in change
@@ -46,6 +45,12 @@ def places(storage, allowed, change=None):
                 pin = dict(zip(("lat", "lon", "name"), point))
             if batch:
                 return pin
-        return {key: dict(lat=lat, lon=lon, name=name)
-                for key, lat, lon, name in db.execute("SELECT id,lat,lon,name FROM places")
-                if key in allowed}
+        pins = {}
+        for key, lat, lon, name in db.execute("SELECT id,lat,lon,name FROM places"):
+            if key in allowed:
+                try:
+                    point = validate(dict(lat=lat, lon=lon, name=name))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                pins[key] = dict(zip(("lat", "lon", "name"), point))
+        return pins
