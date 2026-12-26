@@ -10,6 +10,7 @@ from pillow_heif import register_heif_opener
 register_heif_opener()
 import scan
 import portable
+import locations
 import picker
 import warnings
 
@@ -72,22 +73,39 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        if (not FROZEN or self.path not in (prefix + "refresh", prefix + "choose")
+        pin = self.path == prefix + "location"
+        if ((not pin and (not FROZEN or self.path not in (prefix + "refresh", prefix + "choose")))
                 or self.headers.get_all("Host") != [host]
                 or self.headers.get("Origin") != "http://" + host
-                or self.headers.get("X-Atlas") != "refresh"):
+                or self.headers.get("X-Atlas") != ("location" if pin else "refresh")):
             return self.send_error(403)
         if not editing.acquire(False):
             return self.send_error(409)
         try:
+            if pin:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 2048 or self.headers.get_content_type() != "application/json":
+                    return self.send_error(400)
+                change = json.loads(self.rfile.read(size))
+                if change["revision"] != revision:
+                    return self.send_error(409)
+                update_places(change)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(files["locations"][1])
+                return
             if self.path == prefix + "choose":
                 portable.snapshot(storage, {"choose": True, "folders": names})
             else:
                 rebuild()
             self.send_response(204)
             self.end_headers()
+        except (ValueError, KeyError, TypeError):
+            self.send_error(400, "Invalid request")
         except Exception:
-            self.send_error(500, "Refresh failed")
+            self.send_error(500, "Update failed")
         finally:
             editing.release()
 
@@ -202,10 +220,25 @@ def suggest_locations(rows):
     return result
 
 
+def update_places(change=None):
+    global revision
+    pins = locations.places(storage, allowed, change)
+    revision = secrets.token_hex(16)
+    files["locations"] = ("application/json", json.dumps(dict(revision=revision, pins=pins)).encode())
+
+
 def publish(rows):
-    global items
+    global items, allowed
     rows.sort(key=lambda x: x["stamp"], reverse=True)
-    body = json.dumps(suggest_locations(rows), ensure_ascii=False).encode()
+    sources = dict(zip(roots, names)) if names else {k: str(v) for k,v in roots.items()}
+    display = suggest_locations(rows)
+    allowed = set()
+    for row in display:
+        row["aid"] = "album:" + locations.album_id(sources[row["source"]], row["path"])
+        if row["lat"] is None:
+            allowed.update((row["aid"], "photo:" + row["h"]))
+    update_places()
+    body = json.dumps(display, ensure_ascii=False).encode()
     items = rows
     files["photos"] = ("application/json", body)
 

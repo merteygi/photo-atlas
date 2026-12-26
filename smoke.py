@@ -39,6 +39,16 @@ def main():
                     raise RuntimeError("Preview failed")
                 from urllib.request import Request
                 from urllib.parse import urlsplit
+                record = json.loads(get("photos"))[0]
+                state = json.loads(get("locations"))
+                pin = {"name": "Example", "lat": 51.0, "lon": 4.0}
+                payload = {"id": record["aid"], "pin": pin, "revision": state["revision"]}
+                req = Request(url+"location", data=json.dumps(payload).encode(),
+                              headers={"Origin": "http://"+urlsplit(url).netloc,
+                                       "X-Atlas":"location", "Content-Type":"application/json"})
+                with client.open(req, timeout=10) as result:
+                    if json.load(result)["pins"][record["aid"]] != pin:
+                        raise RuntimeError("Location save failed")
                 second = folder / "second.jpg"
                 second.write_bytes(original)
                 request = Request(url+"refresh", method="POST", headers={
@@ -46,6 +56,8 @@ def main():
                 with client.open(request, timeout=15) as result:
                     if result.status != 204 or len(json.loads(get("photos"))) != 2:
                         raise RuntimeError("Refresh failed")
+                if json.loads(get("locations"))["pins"].get(record["aid"]) != pin:
+                    raise RuntimeError("Album location missing after refresh")
                 progress = get("progress")
                 if b"Test Pictures" not in progress or b"estimated finish" not in progress:
                     raise RuntimeError("Progress unavailable")

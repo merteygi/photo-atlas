@@ -103,3 +103,18 @@ body.dark{color-scheme:dark}
 #actions{display:flex;align-items:center;margin-left:auto;gap:3px;font-size:13px;white-space:nowrap}
 #actions button{padding:8px 7px}
 @media(min-width:1181px) and (max-width:1450px){header{gap:7px}#q{width:15vw}}
+
+#locationDialog{width:min(650px,95vw);max-height:94dvh;border:0;border-radius:20px;padding:20px;color:#182234;background:white;box-shadow:0 12px 64px #0004}
+#locationDialog::backdrop{background:#07152688;backdrop-filter:blur(5px)}
+.placeHead{display:flex;align-items:center;gap:12px;justify-content:space-between}
+#locationInfo,.placeHint,#coords{font-size:13px;color:#506178;line-height:1.55}
+#placeMap{height:clamp(170px,36vh,340px);border-radius:13px;cursor:crosshair;background:#beddf2}
+#locationDialog input{background:#eef2f6;padding:10px 12px;border-radius:10px;width:100%;min-width:0;margin:10px 0}
+#cityList{display:grid;max-height:120px;overflow:auto}
+#cityList button{text-align:left;font-size:13px}#coords{white-space:nowrap;font-variant-numeric:tabular-nums}
+#cancelLocation{font-size:22px}#locationDialog #saveLocation{background:#086cd7;color:white;margin-left:auto}
+#saveLocation:disabled{opacity:.5}#removeLocation,#locationError{color:#ae2930}
+.placeHint{margin-top:5px;font-size:11px}.placeHint a{color:inherit}
+#viewer #photoLocation{font-size:13px;flex-shrink:0}
+#manualBar{background:#16ac91}.manualBadge{background:#075e53;color:#fff}
+#count #breakdown{line-height:1.5}

@@ -10,7 +10,7 @@
 <p>Photos must match all selected tags.</p><div id="options"></div><div id="matchCount"></div></div>
 <div id="count" class="float"><h1 id="libraryTotal">Opening map…</h1>
 <p id="selection" hidden></p>
-<div class="coverage"><i id="gpsBar"></i><i id="estimatedBar"></i></div>
+<div class="coverage"><i id="gpsBar"></i><i id="manualBar"></i><i id="estimatedBar"></i></div>
 <div class="metrics"><span>On map</span><strong id="onMap"></strong>
 <span>Off map</span><strong id="offMap"></strong></div>
 <p id="breakdown"></p>
@@ -18,7 +18,18 @@
 <p id="total"></p></div>
 <div id="detailLevel" class="float"><select id="density" aria-label="Place label density"><option value="0.5">Fewer labels</option><option value="1.25" selected>City labels</option><option value="2.6">More labels</option></select></div>
 <div id="tools" class="float"><button id="plus" title="Zoom in">+</button><button id="minus" title="Zoom out">−</button><button id="fit" title="Fit all places">⌖</button></div><div id="empty" hidden></div>
-<div id="grid" hidden><div id="heading"><div><h1 id="headingText"></h1><p id="detail"></p></div><button id="closer">Zoom to area</button><button id="back">Back to map</button></div><main></main></div>
-<div id="viewer" hidden><div class="bar"><button id="close" title="Close (Esc)">×</button><div id="title"></div><button id="star" title="Favourite (F)">♡</button><button id="full" title="Full screen">⛶</button></div><div id="frame"><p id="loading">Loading…</p><img id="large" alt=""><button id="prev">‹</button><button id="next">›</button></div><div class="bar"><div id="meta"></div><button id="locate" title="Show on map">⌖</button></div></div>
+<div id="grid" hidden><div id="heading"><div><h1 id="headingText"></h1><p id="detail"></p></div><button id="albumLocation" hidden>Set album location</button><button id="closer">Zoom to area</button><button id="back">Back to map</button></div><main></main></div>
+<div id="viewer" hidden><div class="bar"><button id="close" title="Close (Esc)">×</button><div id="title"></div><button id="star" title="Favourite (F)">♡</button><button id="full" title="Full screen">⛶</button></div><div id="frame"><p id="loading">Loading…</p><img id="large" alt=""><button id="prev">‹</button><button id="next">›</button></div><div class="bar"><div id="meta"></div><button id="photoLocation">Set location</button><button id="locate" title="Show on map">⌖</button></div></div>
 <div id="signature"><a href="https://github.com/merteygi/photo-atlas" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" title="Photo Atlas on GitHub">© Designed by Mert Eygi ↗</a></div>
+<dialog id="locationDialog" aria-labelledby="locationTitle">
+<div class="placeHead"><h1 id="locationTitle">Set location</h1><button id="cancelLocation" aria-label="Close location editor">×</button></div>
+<p id="locationInfo"></p>
+<input id="citySearch" type="search" placeholder="Search offline cities or enter latitude, longitude" aria-label="Search cities or coordinates" autocomplete="off">
+<div id="cityList"></div>
+<div id="placeMap" aria-label="Click to position your pin"></div>
+<div class="placeHint">Click the map to move the pin · <a href="credits" target="_blank" rel="noopener">Leaflet · Natural Earth · GeoNames</a></div>
+<div class="placeHead"><input id="placeName" maxlength="80" placeholder="Optional place name" aria-label="Place name"><output id="coords">Choose a point</output></div>
+<div class="placeHead"><button id="removeLocation">Remove pin</button><button id="saveLocation" disabled>Save pin</button></div>
+<p role="status" id="locationError"></p>
+</dialog>
 <script src="leaf.js"></script><script src="app.js"></script></html>

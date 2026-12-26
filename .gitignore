@@ -40,3 +40,6 @@
 !/mac-arm64.lock
 !/mac-x86_64.lock
 !/.github/workflows/mac.yml
+
+!/locations.py
+!/test_locations.py
