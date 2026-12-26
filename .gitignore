@@ -23,3 +23,11 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/tests.yml
+
+!/portable.py
+!/windows.lock
+!/smoke.py
+!/test_security.py
+!/SECURITY.md
+!/PRIVACY.md
+!/.github/workflows/portable.yml

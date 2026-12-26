@@ -9,8 +9,16 @@ from pillow_heif import register_heif_opener
 
 register_heif_opener()
 import scan
+import portable
+import warnings
+
+warnings.simplefilter("error", Image.DecompressionBombWarning)
+FROZEN = getattr(sys, "frozen", False)
 
 HOME = Path(__file__).resolve().parent
+
+
+APP = Path(sys.executable).resolve().parent if FROZEN else HOME
 
 
 def asset(key):
@@ -57,12 +65,16 @@ def thumbnail(i, sz):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 15
+
     def log_message(self, *a):
         pass
 
     def do_GET(self):
         try:
-            if self.headers.get("Host") != host or not self.path.startswith(prefix):
+            if (self.headers.get_all("Host") != [host]
+                    or self.headers.get("Sec-Fetch-Site") == "cross-site"
+                    or not self.path.startswith(prefix)):
                 return self.send_error(404)
             k = urlsplit(self.path).path[len(prefix) :]
             if k in files:
@@ -81,6 +93,7 @@ class Handler(BaseHTTPRequestHandler):
                 "Content-Security-Policy",
                 "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'",
             )
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
@@ -107,7 +120,7 @@ def read_sources(paths, storage):
             sys.exit(
                 "Choose a dedicated photo folder instead of an entire drive or home."
             )
-        for other in (HOME, storage, *roots.values()):
+        for other in (APP, storage, *roots.values()):
             if base.is_relative_to(other) or other.is_relative_to(base):
                 sys.exit("Select separate folders outside the application and cache.")
         roots[f"Folder {i}"] = base
@@ -117,7 +130,7 @@ def read_sources(paths, storage):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Browse local photos in your browser.")
     ap.add_argument(
-        "folders", type=Path, nargs="+", help="One or more separate photo folders"
+        "folders", type=Path, nargs="*" if FROZEN else "+", help="One or more separate photo folders"
     )
     ap.add_argument("--port", type=int, default=8791)
     ap.add_argument("--no-browser", action="store_true")
@@ -130,7 +143,12 @@ if __name__ == "__main__":
     ).resolve()
     if storage.is_relative_to(HOME):
         sys.exit("Keep the cache outside the application directory.")
+    if FROZEN:
+        storage = APP / "PhotoAtlasData"
+        if not args.folders:
+            args.folders = portable.choose()
     roots = read_sources(args.folders, storage)
+    portable.check_cache(storage)
     cache = storage / "thumbnails"
     slots = threading.BoundedSemaphore(3)
     items = []

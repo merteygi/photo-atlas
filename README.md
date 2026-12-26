@@ -92,3 +92,9 @@ Run `python -m unittest -v` in the environment with dependencies installed. Test
 ## Credits
 
 The offline assets include Leaflet, Natural Earth via world-atlas, GeoNames and NASA Blue Marble imagery. See [asset credits](web/CREDITS.txt), [COPYING](web/COPYING) and [COPYING.LESSER](web/COPYING.LESSER) for sources and third-party terms.
+
+## Portable Windows preview
+
+The [Windows workflow](.github/workflows/portable.yml) builds an unsigned x64 test candidate. Follow [verification and startup instructions](SECURITY.md) before opening it. The extracted folder includes Python. Choose folders each time you launch. Keep the console open and press Ctrl+C to stop.
+
+Read [local data and privacy](PRIVACY.md) before using a shared computer or removable drive.

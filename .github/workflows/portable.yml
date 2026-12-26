@@ -1,0 +1,61 @@
+name: Portable Windows
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Install verified wheels in an isolated environment
+        run: |
+          python -m venv .build
+          .\.build\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r windows.lock
+          if ($LASTEXITCODE) { exit 1 }
+          .\.build\Scripts\python.exe -m pip check
+      - name: Audit locked dependencies
+        run: |
+          python -m pip install --only-binary=:all: pip-audit
+          if ($LASTEXITCODE) { exit 1 }
+          python -m pip_audit --no-deps --disable-pip --strict -r windows.lock
+      - name: Run tests
+        run: .\.build\Scripts\python.exe -m unittest -v
+      - name: Build unsigned portable folder
+        run: |
+          .\.build\Scripts\python.exe -m PyInstaller --onedir --noupx --clean --name PhotoAtlas --add-data "web:web" dashboard.py
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item SECURITY.md,PRIVACY.md,windows.lock dist/PhotoAtlas/
+          if (Test-Path LICENSE) { Copy-Item LICENSE dist/PhotoAtlas/ }
+      - name: Test packaged viewer using generated media
+        run: .\.build\Scripts\python.exe smoke.py
+      - name: Require active Defender and scan before export
+        run: |
+          $status = Get-MpComputerStatus -ErrorAction Stop
+          if (!$status.AntivirusEnabled -or !$status.RealTimeProtectionEnabled -or $status.AntivirusSignatureAge -gt 2) {
+            throw 'Active and up-to-date Defender required'
+          }
+          $scanner = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+          & $scanner -Scan -ScanType 3 -File (Resolve-Path dist/PhotoAtlas).Path -DisableRemediation
+          if ($LASTEXITCODE -ne 0) { throw 'Scan failed or detection reported' }
+          Compress-Archive -Path dist/PhotoAtlas -DestinationPath PhotoAtlas-Windows-x64.zip
+          $hash = (Get-FileHash PhotoAtlas-Windows-x64.zip -Algorithm SHA256).Hash
+          "$hash  PhotoAtlas-Windows-x64.zip" | Tee-Object -FilePath SHA256SUMS.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: unsigned-portable-candidate
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            PhotoAtlas-Windows-x64.zip
+            SHA256SUMS.txt
