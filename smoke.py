@@ -50,7 +50,7 @@ def main():
                     if json.load(result)["pins"][record["aid"]] != pin:
                         raise RuntimeError("Location save failed")
                 second = folder / "second.jpg"
-                second.write_bytes(original)
+                Image.new("RGB", (40, 20), "green").save(second)
                 request = Request(url+"refresh", method="POST", headers={
                     "Origin": "http://" + urlsplit(url).netloc, "X-Atlas": "refresh"})
                 with client.open(request, timeout=15) as result:
@@ -58,6 +58,18 @@ def main():
                         raise RuntimeError("Refresh failed")
                 if json.loads(get("locations"))["pins"].get(record["aid"]) != pin:
                     raise RuntimeError("Album location missing after refresh")
+                state = json.loads(get("locations"))
+                keys = ["photo:" + row["h"] for row in json.loads(get("photos"))]
+                payload = {"ids": keys, "pin": pin, "revision": state["revision"]}
+                request = Request(url+"location", data=json.dumps(payload).encode(),
+                                  headers={"Origin": "http://"+urlsplit(url).netloc,
+                                           "X-Atlas":"location", "Content-Type":"application/json"})
+                with client.open(request, timeout=10) as result:
+                    if json.load(result)["pin"] != pin:
+                        raise RuntimeError("Batch save failed")
+                saved = json.loads(get("locations"))["pins"]
+                if len(set(keys)) != 2 or any(saved[key] != pin for key in keys):
+                    raise RuntimeError("Batch incomplete")
                 progress = get("progress")
                 if b"Test Pictures" not in progress or b"estimated finish" not in progress:
                     raise RuntimeError("Progress unavailable")

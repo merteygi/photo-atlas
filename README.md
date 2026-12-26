@@ -119,3 +119,11 @@ Open **Albums → an album → Set album location**, or open a photo without GPS
 An album pin is a default for the full folder, including hidden or filtered files and future additions. An individual photo pin follows its file hash, including exact copies. Recorded GPS stays protected. Photo pins take priority over album defaults, which take priority over optional estimates. Use **Edit location → Remove pin** to revert. Renaming a folder may require setting the album default again.
 
 For a multi-city trip, pin individual photos if there is no single location that represents the album. Check the number of affected files before saving an album default.
+
+### Set one location for a selection
+
+Open Library, an album, Favourites or a place. Choose **Select photos** and click thumbnails, or start with Ctrl-click on Windows or Command-click on Mac. Shift-click extends the selection from the last individually clicked photo. Click a selected thumbnail again to deselect it. Escape or Cancel clears the selection. Changing views or filters also clears it.
+
+Choose **Set location**, review the number of unique targets, then click a point or search for a city. Recorded GPS is protected. Exact copies share one photo pin. The editor asks before replacing existing photo pins. Select the same group and use **Remove photo pins** to fall back to album defaults. Removing a replacement does not recover an older individual pin.
+
+A group save uses one local SQLite transaction for up to 50,000 unique photos. It does not rescan the folders. The viewer keeps the loaded thumbnails in place unless a text search must be reapplied.

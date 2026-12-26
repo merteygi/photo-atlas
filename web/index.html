@@ -18,7 +18,12 @@
 <p id="total"></p></div>
 <div id="detailLevel" class="float"><select id="density" aria-label="Place label density"><option value="0.5">Fewer labels</option><option value="1.25" selected>City labels</option><option value="2.6">More labels</option></select></div>
 <div id="tools" class="float"><button id="plus" title="Zoom in">+</button><button id="minus" title="Zoom out">−</button><button id="fit" title="Fit all places">⌖</button></div><div id="empty" hidden></div>
-<div id="grid" hidden><div id="heading"><div><h1 id="headingText"></h1><p id="detail"></p></div><button id="albumLocation" hidden>Set album location</button><button id="closer">Zoom to area</button><button id="back">Back to map</button></div><main></main></div>
+<div id="grid" hidden><div id="heading"><div><h1 id="headingText"></h1><p id="detail"></p></div><button id="selectPhotos" title="Ctrl or Command to pick photos, Shift for a range">Select photos</button><button id="albumLocation" hidden>Set album location</button><button id="closer">Zoom to area</button><button id="back">Back to map</button></div><main></main>
+<div id="selectionBar" hidden>
+<span id="pickedCount" role="status"></span>
+<button id="batchLocation">Set location</button>
+<button id="cancelSelection">Cancel</button>
+</div></div>
 <div id="viewer" hidden><div class="bar"><button id="close" title="Close (Esc)">×</button><div id="title"></div><button id="star" title="Favourite (F)">♡</button><button id="full" title="Full screen">⛶</button></div><div id="frame"><p id="loading">Loading…</p><img id="large" alt=""><button id="prev">‹</button><button id="next">›</button></div><div class="bar"><div id="meta"></div><button id="photoLocation">Set location</button><button id="locate" title="Show on map">⌖</button></div></div>
 <div id="signature"><a href="https://github.com/merteygi/photo-atlas" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" title="Photo Atlas on GitHub">© Designed by Mert Eygi ↗</a></div>
 <dialog id="locationDialog" aria-labelledby="locationTitle">

@@ -29,14 +29,23 @@ def places(storage, allowed, change=None):
         db.execute("PRAGMA trusted_schema=OFF")
         db.execute("CREATE TABLE IF NOT EXISTS places (id TEXT PRIMARY KEY, lat REAL, lon REAL, name TEXT)")
         if change is not None:
-            key = change["id"]
-            if key not in allowed:
-                raise ValueError("Unknown or protected target")
+            batch = "ids" in change
+            keys = change["ids"] if batch else [change["id"]]
+            if (not isinstance(keys, list) or not 1 <= len(keys) <= 50000
+                    or any(not isinstance(k, str) or k not in allowed
+                           or (batch and not k.startswith("photo:")) for k in keys)):
+                raise ValueError("Invalid selection or protected photo")
+            keys = list(dict.fromkeys(keys))
             if change["pin"] is None:
-                db.execute("DELETE FROM places WHERE id=?", (key,))
+                db.executemany("DELETE FROM places WHERE id=?", ((k,) for k in keys))
+                pin = None
             else:
                 point = validate(change["pin"])
-                db.execute("INSERT OR REPLACE INTO places VALUES(?,?,?,?)", (key, *point))
+                db.executemany("INSERT OR REPLACE INTO places VALUES(?,?,?,?)",
+                               ((key, *point) for key in keys))
+                pin = dict(zip(("lat", "lon", "name"), point))
+            if batch:
+                return pin
         return {key: dict(lat=lat, lon=lon, name=name)
                 for key, lat, lon, name in db.execute("SELECT id,lat,lon,name FROM places")
                 if key in allowed}

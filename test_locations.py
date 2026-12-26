@@ -23,3 +23,18 @@ class LocationsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     places(folder, keys, bad)
             self.assertEqual(places(folder, keys), {first: pin})
+
+    def test_batch_is_atomic_and_scoped(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            ids = ["photo:a", "photo:b"]
+            allowed = set(ids) | {"album:A"}
+            pin = dict(lat=43.2, lon=27.91, name="Varna")
+            for bad in ([], "photo:a", [*ids, "photo:protected"], [*ids, "album:A"]):
+                with self.assertRaises(ValueError):
+                    places(folder, allowed, dict(ids=bad, pin=pin))
+                self.assertEqual(places(folder, allowed), {})
+            self.assertEqual(places(folder, allowed, dict(ids=ids+ids, pin=pin)), pin)
+            self.assertEqual(places(folder, allowed), dict.fromkeys(ids, pin))
+            places(folder, allowed, dict(ids=ids[:1], pin=None))
+            self.assertEqual(places(folder, allowed), {ids[1]:pin})

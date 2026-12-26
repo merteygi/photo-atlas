@@ -118,3 +118,15 @@ body.dark{color-scheme:dark}
 #viewer #photoLocation{font-size:13px;flex-shrink:0}
 #manualBar{background:#16ac91}.manualBadge{background:#075e53;color:#fff}
 #count #breakdown{line-height:1.5}
+
+#selectionBar{position:fixed;bottom:32px;left:50%;transform:translateX(-50%);z-index:1012;display:flex;align-items:center;gap:12px;width:max-content;max-width:96vw;padding:9px 12px 9px 18px;background:#132238f5;color:#fff;box-shadow:0 6px 24px #06183245;border-radius:20px;font-size:14px}
+#selectionBar button{white-space:nowrap}
+#batchLocation{background:#0874df}
+#batchLocation:disabled{opacity:.55}
+#cancelSelection:hover{background:#ffffff24}
+#pickedCount{font-variant-numeric:tabular-nums}
+#grid.selecting{padding-bottom:115px;user-select:none}
+.selecting .tile:after{content:'';position:absolute;top:7px;right:7px;width:21px;height:21px;line-height:21px;border-radius:50%;border:2px solid white;color:white;background:#142b4455;box-shadow:0 1px 5px #0004}
+.selecting .tile[aria-pressed=true]:after{content:'✓';background:#0874df}
+.selecting .tile[aria-pressed=true]:before{content:'';position:absolute;inset:0;border:4px solid #0874df;border-radius:5px;background:#0874df15}
+@media(max-width:600px){#selectionBar{font-size:12px;gap:4px;padding:8px}#selectionBar button{padding:9px 7px}}

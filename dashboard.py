@@ -84,17 +84,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if pin:
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 2048 or self.headers.get_content_type() != "application/json":
+                if not 0 < size <= 4 * 1024 * 1024 or self.headers.get_content_type() != "application/json":
                     return self.send_error(400)
                 change = json.loads(self.rfile.read(size))
                 if change["revision"] != revision:
                     return self.send_error(409)
-                update_places(change)
+                reply = update_places(change)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
-                self.wfile.write(files["locations"][1])
+                self.wfile.write(reply)
                 return
             if self.path == prefix + "choose":
                 portable.snapshot(storage, {"choose": True, "folders": names})
@@ -116,7 +116,10 @@ class Handler(BaseHTTPRequestHandler):
                     or not self.path.startswith(prefix)):
                 return self.send_error(404)
             k = urlsplit(self.path).path[len(prefix) :]
-            if k in files:
+            if k == "locations":
+                with editing:
+                    typ, body = "application/json", location_data()
+            elif k in files:
                 typ, body = files[k]
             elif hit := re.fullmatch(r"img/(180|480|2560)/(\d{1,7})", k):
                 typ = "image/jpeg"
@@ -220,11 +223,24 @@ def suggest_locations(rows):
     return result
 
 
+def location_data():
+    return json.dumps(dict(revision=revision, pins=pin_state)).encode()
+
+
 def update_places(change=None):
-    global revision
-    pins = locations.places(storage, allowed, change)
+    global revision, pin_state
+    result = locations.places(storage, allowed, change)
     revision = secrets.token_hex(16)
-    files["locations"] = ("application/json", json.dumps(dict(revision=revision, pins=pins)).encode())
+    if change is not None and "ids" in change:
+        for key in change["ids"]:
+            if result is None:
+                pin_state.pop(key, None)
+            else:
+                pin_state[key] = result
+        return json.dumps(dict(revision=revision, pin=result)).encode()
+    pin_state = result
+    if change is not None:
+        return location_data()
 
 
 def publish(rows):

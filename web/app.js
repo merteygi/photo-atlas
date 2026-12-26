@@ -143,7 +143,76 @@ function filter(){
  }
  if(mode==='places')coverage()
 }
+const picked=new Set(),tiles=[],byHash=new Map()
+let anchor=-1,selecting=false,editBatch=null
+function selectionMode(on){
+ for(const i of picked)tiles[i]?.setAttribute('aria-pressed','false')
+ picked.clear()
+ anchor=-1
+ selecting=on
+ $('grid').classList.toggle('selecting',on)
+ $('selectionBar').hidden=!on
+ $('selectPhotos').textContent=on?'Done':'Select photos'
+ $('albumLocation').hidden=on||mode!=='album'||!items.some(p=>p.aid===albumKey&&!p.gps)
+ if(on)selectionCount()
+}
+function selectionCount(){
+ $('pickedCount').textContent=picked.size?fmt(picked.size)+' selected':'Click photos or Shift-click a range'
+ $('batchLocation').disabled=!picked.size
+}
+function pick(i,e){
+ if(!selecting&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){view(i);return}
+ if(!selecting)selectionMode(true)
+ const range=e.shiftKey&&anchor>=0
+ const first=range?Math.min(anchor,i):i,last=range?Math.max(anchor,i):i
+ const on=range||!picked.has(i)
+ for(let j=first;j<=last;j++){
+  if(picked.has(j)===on)continue
+  if(on)picked.add(j);else picked.delete(j)
+  tiles[j].setAttribute('aria-pressed',String(on))
+ }
+ if(!range)anchor=i
+ selectionCount()
+}
+function locationBadge(tile,p){
+ tile.querySelector('.estimateBadge')?.remove()
+ if(p.manual)add(tile,'small','estimateBadge manualBadge',p.origin)
+ else if(isEstimated(p))add(tile,'small','estimateBadge','≈ Estimated')
+}
+$('selectPhotos').onclick=()=>selectionMode(!selecting)
+$('cancelSelection').onclick=()=>selectionMode(false)
+$('batchLocation').onclick=()=>{
+ const targets=new Set()
+ let gps=0
+ for(const i of picked){
+  const p=shown[i]
+  if(p.gps)gps++
+  else targets.add(pinKey(p))
+ }
+ if(!targets.size){$('pickedCount').textContent='All selected photos have GPS';return}
+ if(targets.size>50000){$('pickedCount').textContent='Select up to 50,000 unique photos';return}
+ const ids=[...targets]
+ const existing=ids.filter(id=>stored.pins[id]).length
+ editLocation(false,{ids,gps,existing,selected:picked.size})
+}
+function applyBatch(batch,reply){
+ stored.revision=reply.revision
+ for(const id of batch.ids){
+  if(reply.pin)stored.pins[id]=reply.pin
+  else delete stored.pins[id]
+  for(const p of byHash.get(id.slice(6))){
+   applyOnePin(p,stored)
+   if(p.tileIndex!==undefined&&shown[p.tileIndex]===p&&tiles[p.tileIndex])locationBadge(tiles[p.tileIndex],p)
+  }
+ }
+ selectionMode(false)
+ if($('q').value.trim())show(mode)
+}
+
 function show(m,reset=false){
+ if(selecting)selectionMode(false)
+ tiles.length=0
+ $('selectPhotos').hidden=m==='places'||m==='albums' 
  mode=m
  if(m!='area'&&m!='album')scope=null;else if(Array.isArray(scope))scope=new Set(scope.map(x=>x.i))
  filter();syncTags()
@@ -189,9 +258,10 @@ function more(){
   const i=pos,p=shown[i],m=p.month||p.dt.slice(0,7)||'Unsorted'
   if(lastMonth!==m){lastMonth=m;add(main,'h2','',m==='Unsorted'?m:new Date(m+'-01T12:00:00').toLocaleString('en',{month:'long',year:'numeric'}));wall=add(main,'div','wall')}
   let tile=add(wall,'button','tile'),im=add(tile,'img');tile.title=p.source+' · '+p.path;im.loading='lazy';im.alt=p.path.split('/').pop();im.src='img/480/'+p.i
-  if(p.manual)add(tile,'small','estimateBadge manualBadge',p.origin)
-  if(isEstimated(p))add(tile,'small','estimateBadge','≈ Estimated')
-  add(tile,'span','',fav.has(p.h)?'♥':'');tile.onclick=()=>view(i)
+  locationBadge(tile,p)
+  tiles[i]=tile;p.tileIndex=i;im.draggable=false
+  tile.setAttribute('aria-pressed','false')
+  add(tile,'span','',fav.has(p.h)?'♥':'');tile.onclick=e=>pick(i,e)
  }
 }
 $('grid').onscroll=()=>{let e=$('grid');if(mode!='albums'&&pos<shown.length&&e.scrollHeight-e.scrollTop-e.clientHeight<700)more()}
@@ -222,6 +292,7 @@ $('year').onchange=()=>show(mode==='area'?'library':mode==='album'?'albums':mode
 $('q').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>show(mode==='area'?'library':mode==='album'?'albums':mode,true),230)}
 $('plus').onclick=()=>globeOn?scaleEarth(1.35):map.zoomIn();$('minus').onclick=()=>globeOn?scaleEarth(1/1.35):map.zoomOut();$('fit').onclick=()=>globeOn?homeEarth():fit(geo)
 document.onkeydown=e=>{
+ if(selecting&&!$('locationDialog').open&&e.key==='Escape'){selectionMode(false);return}
  if($('viewer').hidden||$('locationDialog').open)return
  let id={ArrowLeft:'prev',ArrowRight:'next',Escape:'close',f:'star'}[e.key];if(id){e.preventDefault();$(id).click()}
 }
@@ -446,7 +517,7 @@ Promise.all(['photos','world','locations'].map(k=>fetch(k).then(r=>r.json()))).t
   for(const name of sources)add($('source'),'option','',name).value=name
   $('source').onchange=$('year').onchange
  }
- const byHash=new Map()
+
  for(const p of items){
   if(!byHash.has(p.h))byHash.set(p.h,[])
   byHash.get(p.h).push(p)
@@ -502,7 +573,9 @@ let editorMap,editorPin,landData,stored,editKey,point,albumKey,saving=false
 function pinKey(p){return 'photo:'+p.h}
 function applyPins(state){
  stored=state
- for(const p of items){
+ for(const p of items)applyOnePin(p,state)
+}
+function applyOnePin(p,state){
   const own=state.pins[pinKey(p)],album=state.pins[p.aid]
   p.manual=p.gps?null:own||album
   p.origin=p.gps?'GPS':own?'Photo pin':album?'Album pin':''
@@ -510,7 +583,6 @@ function applyPins(state){
   p.lon=p.manual?.lon??p.originalLon
   p.estimate=p.lat===null&&p.suggestion?{lat:p.suggestion[0],lon:p.suggestion[1]}:null
   p.key=norm([p.source,p.path,p.tags,p.cam,p.dt,p.note,p.manual?.name,p.origin].join(' '))
- }
 }
 function setPoint(lat,lon,name='',zoom=false){
  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>85||Math.abs(lon)>180)return
@@ -522,17 +594,21 @@ function setPoint(lat,lon,name='',zoom=false){
  $('coords').textContent=lat.toFixed(5)+', '+lon.toFixed(5)
  $('saveLocation').disabled=false
 }
-function editLocation(album){
- const p=album?null:shown[current]
- editKey=album?albumKey:pinKey(p)
+function editLocation(album,batch=null){
+ editBatch=batch
+ const p=album||batch?null:shown[current]
+ editKey=batch?null:album?albumKey:pinKey(p)
  const saved=stored.pins[editKey], inherited=p&&stored.pins[p.aid]
  const members=album?items.filter(x=>x.aid===editKey):[]
  const affected=members.filter(x=>!x.gps&&!stored.pins[pinKey(x)]).length
- $('locationTitle').textContent=album?'Album location':'Photo location'
- $('locationInfo').textContent=album?
+ $('locationTitle').textContent=batch?'Location for '+fmt(batch.ids.length)+(batch.ids.length===1?' unique photo':' unique photos'):album?'Album location':'Photo location'
+ $('locationInfo').textContent=batch?
+  fmt(batch.selected)+' selected · '+'Protected by GPS: '+fmt(batch.gps)+' · Existing photo pins: '+fmt(batch.existing)+'. Applies to exact copies. Album defaults stay unchanged.':album?
   selectedAlbum+' · Applies to '+fmt(affected)+' of '+fmt(members.length)+' files across the full album, plus future additions without GPS. GPS and photo pins stay unchanged.':
   p.path.split('/').pop()+' · Applies to exact copies. '+(inherited?'Overrides the album location. Removing this pin restores it.':'Your original file stays unchanged.')
- $('removeLocation').hidden=!saved
+ $('removeLocation').hidden=batch?!batch.existing:!saved
+ $('removeLocation').textContent=batch?'Remove '+fmt(batch.existing)+' photo pins':'Remove pin'
+ $('saveLocation').textContent=batch?'Save for '+fmt(batch.ids.length):'Save pin'
  $('locationError').textContent=''
  $('citySearch').value='';$('cityList').replaceChildren()
  $('placeName').value='';$('coords').textContent='Choose a point'
@@ -560,7 +636,7 @@ function editLocation(album){
  }
  editorMap.invalidateSize()
  if(editorPin)editorPin.remove()
- const center=saved||inherited||members.find(x=>x.gps)
+ const center=saved||inherited||members.find(x=>x.gps)||(batch&&[...picked].map(i=>shown[i]).find(x=>x.lat!==null))
  editorMap.setView(center?[center.lat,center.lon]:[25,10],center?8:1,{animate:false})
  if(saved)setPoint(saved.lat,saved.lon,saved.name)
  $('citySearch').focus()
@@ -589,15 +665,27 @@ $('cancelLocation').onclick=()=>{if(!saving)$('locationDialog').close()}
 $('locationDialog').oncancel=e=>{if(saving)e.preventDefault()}
 async function savePlace(remove){
  if(saving||(!remove&&!point))return
- const album=editKey.startsWith('album:')
- if(remove&&!confirm(album?'Remove this album default? Individual pins and GPS will stay.':'Remove this photo pin from all exact copies?'))return
+ const batch=editBatch
+ const album=!batch&&editKey.startsWith('album:')
+ if(batch&&batch.existing&&!remove&&!confirm('Replace '+fmt(batch.existing)+' existing photo pins?'))return
+ if(remove&&!confirm(batch?'Remove '+fmt(batch.existing)+' photo pins from the selection and restore any album defaults?':album?'Remove this album default? Individual pins and GPS will stay.':'Remove this photo pin from all exact copies?'))return
  saving=true
  const photo=shown[current],scroll=$('grid').scrollTop,limit=pos
  try{
   const response=await fetch('location',{method:'POST',headers:{'X-Atlas':'location','Content-Type':'application/json'},
-   body:JSON.stringify({revision:stored.revision,id:editKey,pin:remove?null:{...point,name:$('placeName').value.trim()}})})
+   body:JSON.stringify({revision:stored.revision,...(batch?{ids:batch.ids}:{id:editKey}),pin:remove?null:{...point,name:$('placeName').value.trim()}})})
+  if(response.status===409){
+   $('locationError').textContent='The library changed. Reload the page before editing again.'
+   return
+  }
   if(!response.ok)throw Error()
-  applyPins(await response.json())
+  const reply=await response.json()
+  if(batch){
+   applyBatch(batch,reply)
+   $('locationDialog').close()
+   return
+  }
+  applyPins(reply)
   $('locationDialog').close()
   show(mode)
   while(pos<limit&&pos<shown.length)more()
