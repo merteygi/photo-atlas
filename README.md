@@ -16,7 +16,7 @@
 
 - **Windows x64:** Download `PhotoAtlas-Windows-x64.zip`, verify its SHA-256 checksum, extract the entire archive into a fresh folder, and launch `PhotoAtlas.exe` from that folder. Do not run it directly inside the ZIP.
 - **macOS Intel:** Download `PhotoAtlas-x86_64.dmg`, verify its checksum, and open the disk image. Experimental; not tested on physical Mac hardware.
-- **Apple Silicon:** Not yet available in this release.
+- **macOS Apple Silicon (M1 and later):** Download `PhotoAtlas-arm64.dmg`, verify its SHA-256 checksum, and open the disk image. Experimental; not tested on physical Mac hardware.
 
 These are unsigned previews, not production-ready builds. Do not bypass operating-system security controls. See the release notes for the outstanding Pillow dependency warning.
 
