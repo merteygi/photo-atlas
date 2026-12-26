@@ -428,6 +428,13 @@ new ResizeObserver(()=>{
 $('refresh').onclick=async function(){
  this.disabled=true
  this.textContent='Scanning…'
+ const status=add(document.body,'div','scanProgress','Preparing folders…')
+ const poll=setInterval(async()=>{
+  try{
+   const r=await fetch('progress')
+   if(r.ok) status.textContent=await r.text()
+  }catch{}
+ },1000)
  try{
   const result=await fetch('refresh',{method:'POST',headers:{'X-Atlas':'refresh'}})
   if(!result.ok)throw Error()
@@ -436,5 +443,15 @@ $('refresh').onclick=async function(){
   this.disabled=false
   this.textContent='Retry refresh'
   alert('Could not refresh the library. Check that the selected folders are available.')
- }
+ }finally{clearInterval(poll);status.remove()}
+}
+$('choose').onclick=async function(){
+ if(!confirm('Review your folder selection next time Photo Atlas opens? Your photos will stay in place.'))return
+ try{
+  const result=await fetch('choose',{method:'POST',headers:{'X-Atlas':'refresh'}})
+  if(!result.ok)throw Error()
+  $('refresh').disabled=true
+  this.disabled=true
+  alert('Close Photo Atlas and relaunch the app to change your folders.')
+ }catch{alert('Could not save your choice. Let any active scan finish and try again.')}
 }

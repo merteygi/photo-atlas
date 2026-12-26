@@ -68,7 +68,7 @@ flowchart LR
   D --> H[Library and albums]
 ```
 
-The scanner compares file attributes with cached records on each launch. Unchanged files reuse existing metadata. The browser requests previews as you browse. The globe uses a bundled Earth texture, and the map uses local boundary and place data. No map API key is required.
+Source runs compare file attributes with cached records on each launch. Unchanged files reuse existing metadata. The browser requests previews as you browse. The globe uses a bundled Earth texture, and the map uses local boundary and place data. No map API key is required.
 
 If you already use [Photo Organizer](https://github.com/merteygi/photo-organizer), pass its output folder to Photo Atlas. The viewer skips the `_System` directory and builds its own index from the photos. Custom tags stored only in the organizer catalogue stay there.
 
@@ -93,8 +93,15 @@ Run `python -m unittest -v` in the environment with dependencies installed. Test
 
 The offline assets include Leaflet, Natural Earth via world-atlas, GeoNames and NASA Blue Marble imagery. See [asset credits](web/CREDITS.txt), [COPYING](web/COPYING) and [COPYING.LESSER](web/COPYING.LESSER) for sources and third-party terms.
 
-## Portable Windows preview
+## Portable previews
 
-The [Windows workflow](.github/workflows/portable.yml) builds an unsigned x64 test candidate. Follow [verification and startup instructions](SECURITY.md) before opening it. The extracted folder includes Python. Choose folders each time you launch. Keep the console open and press Ctrl+C to stop.
+These test builds include Python. Read [verification instructions](SECURITY.md) and [local data and privacy](PRIVACY.md) before use. Keep the drive private and use only one viewer at a time.
 
-Read [local data and privacy](PRIVACY.md) before using a shared computer or removable drive.
+- **Windows x64** · Extract the verified inner ZIP to a fresh PhotoAtlas folder at the drive root. Start PhotoAtlas.exe. To upgrade, close the viewer, keep the old folder separately and copy only your trusted PhotoAtlasData folder to the fresh installation. Press Ctrl+C to stop.
+- **Mac** · Choose the arm64 disk image for Apple silicon or x86_64 for Intel. Keep the app inside the mounted disk image to preserve bundle links on exFAT. Open PhotoAtlas.app if allowed by your Mac. Choose the writable PhotoAtlas folder on the SSD for the shared index. Create this folder at the drive root first if needed. Use Quit before ejecting. These previews lack Developer ID signing and notarization. Gatekeeper may block them. Do not disable security controls.
+
+Use Ctrl on Windows or Command on macOS to pick multiple folders. Shift selects a range. Add folders from different locations, remove unwanted selections, then choose Open library. Selecting a parent includes its subfolders.
+
+The app remembers photo folders under the same parent as PhotoAtlas, including nested folders elsewhere on that drive. If any selection falls outside that tree, choose folders again on the next launch. Remembered libraries open the last snapshot. Use **Refresh** to find additions, edits and removals. **Folders** requests a new selection at the next launch. The finish estimate adapts as the scanner learns how long new and cached files take. It excludes listing time and final database writes.
+
+Portable refresh checks relative paths, file size and modification time. Replacing a file without changing either attribute can leave stale previews. For a full rebuild close the viewer and move PhotoAtlasData to a safe backup location first.

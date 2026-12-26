@@ -35,7 +35,7 @@ def main():
                 def get(path):
                     with client.open(url + path, timeout=10) as response:
                         return response.read()
-                if len(json.loads(get("photos"))) != 1 or not get("img/180/0").startswith(b"\xff\xd8"):
+                if [p["source"] for p in json.loads(get("photos"))] != ["Test Pictures"] or not get("img/180/0").startswith(b"\xff\xd8"):
                     raise RuntimeError("Preview failed")
                 from urllib.request import Request
                 from urllib.parse import urlsplit
@@ -46,6 +46,9 @@ def main():
                 with client.open(request, timeout=15) as result:
                     if result.status != 204 or len(json.loads(get("photos"))) != 2:
                         raise RuntimeError("Refresh failed")
+                progress = get("progress")
+                if b"Test Pictures" not in progress or b"estimated finish" not in progress:
+                    raise RuntimeError("Progress unavailable")
                 if image.read_bytes() != original or not (app / "PhotoAtlasData/sources.sqlite").is_file():
                     raise RuntimeError("Unexpected storage behavior")
             finally:

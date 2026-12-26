@@ -42,3 +42,17 @@ class PortableTest(unittest.TestCase):
             for name in ("../escape", "/etc", "D:/Other"):
                 with self.assertRaises(ValueError):
                     portable.restore(cache.parent,[name])
+
+    def test_labels_and_estimate(self):
+        import dashboard
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work).resolve()
+            inputs = [folder / x / "Album" for x in ("First", "Second")]
+            for p in inputs:
+                p.mkdir(parents=True)
+            roots = dashboard.read_sources(inputs, folder / "cache")
+            self.assertEqual(list(roots), ["Album", "Album (2)"])
+            with patch("scan.time.monotonic", side_effect=[0, 3]):
+                eta = scan.Progress([([p], []) for p in inputs], folder / "cache", None)
+                eta.tick(inputs[0], False)
+                self.assertIn("overall 1/2 | remaining ~00:00:03 | estimated finish", eta.summary())

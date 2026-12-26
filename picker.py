@@ -97,11 +97,11 @@ def merge(paths, additions):
     return updated
 
 
-def choose():
+def choose(initial=()):
     from tkinter import Tk, filedialog, messagebox, Listbox, Button, Label, Frame
     ui = Tk()
     ui.title("Photo Atlas")
-    paths = []
+    paths = list(initial)
     result = []
     Label(ui, text="Choose photo folders", font=("", 16, "bold")).pack(pady=12)
     Label(ui, text="Use Ctrl (Mac: Command) or Shift to select several. Add more from other locations.").pack(padx=16)
@@ -146,7 +146,9 @@ def choose():
     Button(bar, text="Remove selected", command=remove).pack(side="left")
     start = Button(bar, text="Open library", command=accept, state="disabled")
     start.pack(side="right")
-    ui.after(150, add)
+    update()
+    if not paths:
+        ui.after(150, add)
     ui.mainloop()
     if not result:
         raise SystemExit(0)

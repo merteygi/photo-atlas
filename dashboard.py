@@ -72,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        if (not FROZEN or self.path != prefix + "refresh"
+        if (not FROZEN or self.path not in (prefix + "refresh", prefix + "choose")
                 or self.headers.get_all("Host") != [host]
                 or self.headers.get("Origin") != "http://" + host
                 or self.headers.get("X-Atlas") != "refresh"):
@@ -80,7 +80,10 @@ class Handler(BaseHTTPRequestHandler):
         if not editing.acquire(False):
             return self.send_error(409)
         try:
-            rebuild()
+            if self.path == prefix + "choose":
+                portable.snapshot(storage, {"choose": True, "folders": names})
+            else:
+                rebuild()
             self.send_response(204)
             self.end_headers()
         except Exception:
@@ -141,7 +144,12 @@ def read_sources(paths, storage):
         for other in (APP, storage, *roots.values()):
             if base.is_relative_to(other) or other.is_relative_to(base):
                 sys.exit("Select separate folders outside the application and cache.")
-        roots[f"Folder {i}"] = base
+        label = base.name
+        suffix = 2
+        while label.casefold() in {key.casefold() for key in roots}:
+            label = f"{base.name} ({suffix})"
+            suffix += 1
+        roots[label] = base
     return roots
 
 
@@ -153,12 +161,23 @@ def publish(rows):
     files["photos"] = ("application/json", body)
 
 
+def report(line):
+    print(line, flush=True)
+    files["progress"] = ("text/plain; charset=utf-8", line.encode())
+
+
 def rebuild():
     rows = []
+    batches = []
+    relative = library.parent if names else None
     for label, base in roots.items():
         if not base.is_dir() or scan.linked(base) or base.resolve() != base:
             raise OSError("Photo folder unavailable")
-        rows.extend(scan.index(base, label, storage, library.parent if names else None))
+        report(f"Listing {label}…")
+        batches.append(scan.list_photos(base, label))
+    progress = scan.Progress(batches, storage, relative, report)
+    for (label, base), batch in zip(roots.items(), batches):
+        rows.extend(scan.index(base, label, storage, relative, batch, progress))
     if FROZEN:
         portable.snapshot(storage, {"folders": names, "items": rows} if names else {})
     publish(rows)
@@ -208,8 +227,9 @@ if __name__ == "__main__":
                     args.folders = portable.restore(library, saved["folders"])
                 except (OSError, ValueError):
                     saved = {}
-        if not args.folders:
-            args.folders = portable.choose()
+        if not args.folders or saved.get("choose"):
+            args.folders = portable.choose(args.folders)
+            saved = {}
     roots = read_sources(args.folders, storage)
     names = portable.relative_roots(library, roots) if FROZEN else []
     cache = storage / "thumbnails"
@@ -229,9 +249,29 @@ if __name__ == "__main__":
         )
     }
     if FROZEN:
-        files[""] = (files[""][0], files[""][1].replace(b'id="refresh" hidden', b'id="refresh"'))
-    if saved.get("folders") and "items" in saved:
+        files[""] = (files[""][0], files[""][1].replace(b'id="actions" hidden', b'id="actions"'))
+    if saved.get("folders") and "items" in saved and all(x.get("source") in roots for x in saved["items"]):
         publish(saved["items"])
+    elif sys.platform == "darwin" and FROZEN and not args.no_browser:
+        import tkinter as tk
+        from concurrent.futures import ThreadPoolExecutor
+        progress_ui = tk.Tk()
+        progress_ui.title("Photo Atlas")
+        progress_ui.protocol("WM_DELETE_WINDOW", lambda: None)
+        line = tk.Label(progress_ui, text="Preparing library…", padx=24, pady=28, wraplength=600)
+        line.pack()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(rebuild)
+            def display_status():
+                if future.done():
+                    progress_ui.destroy()
+                    return
+                if "progress" in files:
+                    line.config(text=files["progress"][1].decode())
+                progress_ui.after(350, display_status)
+            progress_ui.after(100, display_status)
+            progress_ui.mainloop()
+            future.result()
     else:
         rebuild()
     prefix = "/" + secrets.token_urlsafe(24) + "/"
