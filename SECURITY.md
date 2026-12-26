@@ -16,3 +16,9 @@ A writable SSD can be modified by anyone with access. Reverify a fresh package a
 The Windows workflow checks wheel hashes, audits known Python dependency vulnerabilities, runs unit and packaged smoke tests and requires Defender before exporting a candidate. If the runner lacks working Defender, export stops. No automatic release. Review all bundled native libraries, licenses, notices and security advisories before public distribution. Refresh the wheel lock for security updates. Never store signing keys in this repository.
 
 Report vulnerabilities privately through GitHub private vulnerability reporting if available, or request a private contact in an issue without disclosing sensitive details. Use synthetic samples only.
+
+### Portable candidate checks
+
+The runner's real-time protection status is logged separately. Export requires enabled Defender with signatures at most two days old and successful on-demand scans of both the folder and ZIP. Keep real-time protection enabled on your own PC.
+
+Until 1 February 2027 UTC, only the portable candidate may accept [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9) for Pillow 13.0.0. The installed build wheel is affected. PyInstaller excludes PIL.ImageMath and PIL._imagingmath. The executable refuses to start if either can be imported, the smoke test requires startup, and the audit also checks the output tree. This exception does not cover running Python from source. Upgrade the locked wheel to a patched release (13.1.0 or later) when available and remove the exception. Other findings, missing results or expired exceptions block export.

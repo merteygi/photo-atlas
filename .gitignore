@@ -31,3 +31,6 @@
 !/SECURITY.md
 !/PRIVACY.md
 !/.github/workflows/portable.yml
+
+!/audit_candidate.py
+!/test_candidate.py

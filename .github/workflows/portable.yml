@@ -34,6 +34,14 @@ jobs:
           if (Test-Path LICENSE) { Copy-Item LICENSE dist/PhotoAtlas/ }
       - name: Test packaged viewer using generated media
         run: .\.build\Scripts\python.exe smoke.py
+      - name: Audit locked dependencies
+        run: |
+          python -m pip install --only-binary=:all: pip-audit==2.10.1
+          if ($LASTEXITCODE) { exit 1 }
+          python audit_candidate.py
+      - name: Archive test candidate
+        run: |
+          Compress-Archive -Path dist/PhotoAtlas -DestinationPath PhotoAtlas-Windows-x64.zip
       - name: Require active Defender and scan before export
         run: |
           $status = Get-MpComputerStatus -ErrorAction Stop
@@ -48,18 +56,13 @@ jobs:
             throw 'Active and up-to-date Defender required'
           }
           $scanner = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
-          & $scanner -Scan -ScanType 3 -File (Resolve-Path dist/PhotoAtlas).Path -DisableRemediation
-          if ($LASTEXITCODE -ne 0) { throw 'Scan failed or detection reported' }
-          if (!$status.RealTimeProtectionEnabled) { throw 'Real-time protection required for export' }
-      - name: Audit locked dependencies
-        if: ${{ !cancelled() }}
-        run: |
-          python -m pip install --only-binary=:all: pip-audit
-          if ($LASTEXITCODE) { exit 1 }
-          python -m pip_audit --no-deps --disable-pip --strict -r windows.lock
-      - name: Archive verified candidate
-        run: |
-          Compress-Archive -Path dist/PhotoAtlas -DestinationPath PhotoAtlas-Windows-x64.zip
+          if (!$status.RealTimeProtectionEnabled) {
+            Write-Warning 'Runner lacks real-time protection. Requiring both on-demand scans.'
+          }
+          foreach ($target in 'dist/PhotoAtlas', 'PhotoAtlas-Windows-x64.zip') {
+            & $scanner -Scan -ScanType 3 -File (Resolve-Path $target -ErrorAction Stop).Path -DisableRemediation
+            if ($LASTEXITCODE -ne 0) { throw "Scan failed or detection reported for $target" }
+          }
           $hash = (Get-FileHash PhotoAtlas-Windows-x64.zip -Algorithm SHA256).Hash
           "$hash  PhotoAtlas-Windows-x64.zip" | Tee-Object -FilePath SHA256SUMS.txt
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
