@@ -24,6 +24,8 @@ jobs:
           .\.build\Scripts\python.exe -m pip install --only-binary=:all: --require-hashes -r windows.lock
           if ($LASTEXITCODE) { exit 1 }
           .\.build\Scripts\python.exe -m pip check
+          if ($LASTEXITCODE) { exit 1 }
+          .\.build\Scripts\python.exe audit_candidate.py --inventory windows.lock
       - name: Run tests
         run: .\.build\Scripts\python.exe -m unittest -v
       - name: Build unsigned portable folder

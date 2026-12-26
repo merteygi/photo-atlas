@@ -2,7 +2,7 @@
 
 **Explore your photos by place, across folders and devices.** Spin the globe, open a cluster and follow a trip through the photos you took there. Photo Atlas runs locally and leaves your folder structure intact.
 
-[![Tests](https://github.com/merteygi/photo-atlas/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/merteygi/photo-atlas/actions/workflows/tests.yml) ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-32688e) ![WebGL](https://img.shields.io/badge/Globe-WebGL-51428c) ![SQLite](https://img.shields.io/badge/Index-SQLite-115e59)
+[![Tests](https://github.com/merteygi/photo-atlas/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/merteygi/photo-atlas/actions/workflows/tests.yml) ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-32688e) ![WebGL](https://img.shields.io/badge/Globe-WebGL-51428c) ![SQLite](https://img.shields.io/badge/Index-SQLite-115e59)
 
 ![The Photo Atlas globe showing illustrated photo clusters across Europe, Africa and Asia](preview.jpg)
 
@@ -22,13 +22,13 @@ These are unsigned previews, not production-ready builds. Do not bypass operatin
 
 ## Quick start
 
-Download and extract the project or clone it with Git. Use Python 3.10 or later. Run the following commands in the repository directory. Installation requires internet access. The viewer can then run offline.
+Download and extract the project or clone it with Git. Use Python 3.11 or later. Read the [open dependency advisory](SECURITY.md) before running from source: the portable exclusion does not protect a Python installation. Run the following commands in the repository directory. Installation requires internet access. The viewer can then run offline.
 
 ### Windows PowerShell
 
 ```powershell
 py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.txt
 .\.venv\Scripts\python.exe demo.py
 ```
 
@@ -36,7 +36,7 @@ py -m venv .venv
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install --only-binary=:all: -r requirements.txt
 .venv/bin/python demo.py
 ```
 
@@ -95,7 +95,7 @@ Favourites and view preferences use browser site storage for the selected port. 
 
 ## Development
 
-The [test workflow](.github/workflows/tests.yml) covers Ubuntu with Python 3.10 and Windows with Python 3.13. It checks generated GPS data, date selection, cache reuse, source isolation, duplicate hashes and bundled assets.
+The [test workflow](.github/workflows/tests.yml) covers Ubuntu with Python 3.11 and Windows with Python 3.13. It checks generated GPS data, date selection, cache reuse, source isolation, duplicate hashes and bundled assets.
 
 Run `python -m unittest -v` in the environment with dependencies installed. Tests generate disposable images. The scanner lives in `scan.py`, the local server in `dashboard.py`, and the interface in `web/`.
 
@@ -112,7 +112,9 @@ These test builds include Python. Read [verification instructions](SECURITY.md) 
 
 Use Ctrl on Windows or Command on macOS to pick multiple folders. Shift selects a range. Add folders from different locations, remove unwanted selections, then choose Open library. Selecting a parent includes its subfolders.
 
-The app remembers photo folders under the same parent as PhotoAtlas, including nested folders elsewhere on that drive. If any selection falls outside that tree, choose folders again on the next launch. Remembered libraries open the last snapshot. Use **Refresh** to find additions, edits and removals. **Folders** requests a new selection at the next launch. The finish estimate adapts as the scanner learns how long new and cached files take. It excludes listing time and final database writes.
+The app remembers photo folders under the same parent as PhotoAtlas, including nested folders elsewhere on that drive. If any selection falls outside that tree, choose folders again on the next launch. Check the suggested paths and confirm them on each interactive launch. Unchanged selections can reuse the saved snapshot without a full refresh. In portable mode, pass explicit photo folders with --no-browser. Use **Refresh** to find additions, edits and removals. **Folders** requests a new selection at the next launch. The finish estimate adapts as the scanner learns how long new and cached files take. It excludes listing time and final database writes.
+
+Only use trusted drives and photos. The viewer skips links, multiply linked files, mismatched extensions, files over 256 MiB and images over 80 megapixels or 65,535 pixels per edge. A cached entry may remain in the catalogue until refreshed. The unencrypted cache is not proof of authenticity.
 
 Portable refresh checks relative paths, file size and modification time. Replacing a file without changing either attribute can leave stale previews. For a full rebuild close the viewer and back up PhotoAtlasData, then remove only sources.sqlite and thumbnails. Keep locations.sqlite.
 

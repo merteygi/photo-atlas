@@ -1,4 +1,4 @@
-"""Photo Atlas | Offline folder viewer. Python 3.10+."""
+"""Photo Atlas | Offline folder viewer. Python 3.11+."""
 
 import argparse, contextlib, hashlib, io, json, os, re, secrets, sys, threading, webbrowser
 from pathlib import Path
@@ -13,8 +13,10 @@ import portable
 import locations
 import picker
 import warnings
+import guards
 
 warnings.simplefilter("error", Image.DecompressionBombWarning)
+Image.MAX_IMAGE_PIXELS = guards.MAX_PIXELS
 FROZEN = getattr(sys, "frozen", False)
 
 HOME = Path(__file__).resolve().parent
@@ -33,22 +35,26 @@ def asset(key):
 def thumbnail(i, sz):
     m = items[i]
     root = roots[m["source"]]
-    p = (root / m["path"]).resolve(strict=True)
-    if (
-        not p.is_relative_to(root)
-        or not p.is_file()
-        or any(part.casefold() in ("_system",) for part in p.relative_to(root).parts)
-    ):
-        raise ValueError()
+    p = guards.photo_path(root, m["path"])
+    if not isinstance(m.get("h"), str) or not re.fullmatch("[a-f0-9]{64}", m["h"]):
+        raise ValueError("Invalid catalogue key")
     st = p.stat()
     key = hashlib.sha256(
         f"{m['h']}:{st.st_size}:{st.st_mtime_ns}:{sz}".encode()
     ).hexdigest()
     dest = cache / key[:2] / (key + ".jpg")
-    if sz <= 480 and dest.exists():
-        return dest.read_bytes()
     with slots:
-        with Image.open(p) as im:
+        if sz <= 480:
+            guards.cache_file(cache.parent, dest)
+            try:
+                with guards.reader(dest, guards.MAX_PREVIEW) as cached:
+                    raw = cached.read(guards.MAX_PREVIEW + 1)
+                if (len(raw) <= guards.MAX_PREVIEW and raw.startswith(b"\xff\xd8\xff")
+                        and raw.endswith(b"\xff\xd9")):
+                    return raw
+            except FileNotFoundError:
+                pass
+        with guards.picture(p) as im:
             im.draft("RGB", (sz, sz))
             im.thumbnail((sz, sz), Image.Resampling.LANCZOS, reducing_gap=2.0)
             img = ImageOps.exif_transpose(im).convert("RGB")
@@ -57,9 +63,13 @@ def thumbnail(i, sz):
             body = buf.getvalue()
         if sz <= 480:
             try:
+                guards.cache_file(cache.parent, dest)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 tmp = dest.with_suffix("." + secrets.token_hex(8))
-                tmp.write_bytes(body)
+                guards.cache_file(cache.parent, dest)
+                with tmp.open("xb") as f:
+                    f.write(body)
+                guards.cache_file(cache.parent, dest)
                 os.replace(tmp, dest)
             except OSError:
                 pass
@@ -72,13 +82,34 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    server_version = "PhotoAtlas"
+    sys_version = ""
+
+    def end_headers(self):
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        super().end_headers()
+
+    def local_request(self, write=False):
+        origin = self.headers.get_all("Origin", [])
+        sites = self.headers.get_all("Sec-Fetch-Site", [])
+        return (self.headers.get_all("Host") == [host]
+                and (origin == ["http://" + host] or (not write and not origin))
+                and (sites in ([], ["same-origin"]) or (not write and sites == ["none"]))
+                and "Transfer-Encoding" not in self.headers)
+
     def do_POST(self):
         pin = self.path == prefix + "location"
         if ((not pin and (not FROZEN or self.path not in (prefix + "refresh", prefix + "choose")))
-                or self.headers.get_all("Host") != [host]
-                or self.headers.get("Origin") != "http://" + host
-                or self.headers.get("X-Atlas") != ("location" if pin else "refresh")):
+                or not self.local_request(write=True)
+                or self.headers.get_all("X-Atlas") != ["location" if pin else "refresh"]):
             return self.send_error(403)
+        lengths = self.headers.get_all("Content-Length", [])
+        if (len(lengths) > 1 or (not pin and lengths not in ([], ["0"]))
+                or (pin and (len(lengths) != 1 or not re.fullmatch("[0-9]{1,7}", lengths[0])
+                             or len(self.headers.get_all("Content-Type", [])) != 1))):
+            return self.send_error(400)
         if not editing.acquire(False):
             return self.send_error(409)
         try:
@@ -86,7 +117,12 @@ class Handler(BaseHTTPRequestHandler):
                 size = int(self.headers.get("Content-Length", "0"))
                 if not 0 < size <= 4 * 1024 * 1024 or self.headers.get_content_type() != "application/json":
                     return self.send_error(400)
-                change = json.loads(self.rfile.read(size))
+                raw = self.rfile.read(size)
+                if len(raw) != size:
+                    return self.send_error(400)
+                change = json.loads(raw.decode("utf-8"))
+                if not isinstance(change, dict) or ("id" in change) == ("ids" in change):
+                    return self.send_error(400)
                 if change["revision"] != revision:
                     return self.send_error(409)
                 reply = update_places(change)
@@ -102,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
                 rebuild()
             self.send_response(204)
             self.end_headers()
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, RecursionError, OverflowError):
             self.send_error(400, "Invalid request")
         except Exception:
             self.send_error(500, "Update failed")
@@ -111,9 +147,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         try:
-            if (self.headers.get_all("Host") != [host]
-                    or self.headers.get("Sec-Fetch-Site") == "cross-site"
-                    or not self.path.startswith(prefix)):
+            if (not self.local_request() or not self.path.startswith(prefix)
+                    or "Content-Length" in self.headers):
                 return self.send_error(404)
             k = urlsplit(self.path).path[len(prefix) :]
             if k == "locations":
@@ -133,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header(
                 "Content-Security-Policy",
-                "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+                "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; worker-src 'none'; connect-src 'self'",
             )
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
             self.send_header("Cache-Control", "no-store")
@@ -149,13 +184,33 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     request_queue_size = 64
 
+    def __init__(self, *args, **kwargs):
+        self.workers = threading.BoundedSemaphore(24)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self.workers.acquire(False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.workers.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.workers.release()
+
 
 def read_sources(paths, storage):
     storage = Path(storage).resolve()
     roots = {}
     for i, raw in enumerate(paths, 1):
         p = raw.expanduser()
-        if not p.is_dir() or scan.linked(p):
+        if scan.linked(p) or not p.is_dir():
             sys.exit(f"Source {i} must be an existing directory, not a link.")
         base = p.resolve()
         if base.parent == base or base == Path.home().resolve():
@@ -245,6 +300,8 @@ def update_places(change=None):
 
 def publish(rows):
     global items, allowed
+    # Never expose unrecognised database fields; allow only the public schema.
+    rows = [guards.record(x, roots) for x in rows]
     rows.sort(key=lambda x: x["stamp"], reverse=True)
     sources = dict(zip(roots, names)) if names else {k: str(v) for k,v in roots.items()}
     display = suggest_locations(rows)
@@ -269,16 +326,16 @@ def rebuild():
     batches = []
     relative = library.parent if names else None
     for label, base in roots.items():
-        if not base.is_dir() or scan.linked(base) or base.resolve() != base:
+        if scan.linked(base) or not base.is_dir() or base.resolve() != base:
             raise OSError("Photo folder unavailable")
         report(f"Listing {label}…")
         batches.append(scan.list_photos(base, label))
     progress = scan.Progress(batches, storage, relative, report)
     for (label, base), batch in zip(roots.items(), batches):
         rows.extend(scan.index(base, label, storage, relative, batch, progress))
+    publish(rows)
     if FROZEN:
         portable.snapshot(storage, {"folders": names, "items": rows} if names else {})
-    publish(rows)
 
 
 if __name__ == "__main__":
@@ -299,8 +356,8 @@ if __name__ == "__main__":
         ap.error("Choose a port from 1024 through 65535.")
     storage = (
         Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / "PhotoAtlas"
-    ).resolve()
-    if storage.is_relative_to(HOME):
+    ).absolute()
+    if not FROZEN and storage.resolve().is_relative_to(HOME):
         sys.exit("Keep the cache outside the application directory.")
     saved = {}
     library = APP
@@ -320,18 +377,11 @@ if __name__ == "__main__":
     if FROZEN and not args.folders:
         if not args.select:
             saved = portable.snapshot(storage)
-            if saved.get("folders"):
-                try:
-                    args.folders = portable.restore(library, saved["folders"])
-                except (OSError, ValueError):
-                    saved = {}
-        if not args.folders or saved.get("choose"):
-            args.folders = portable.choose(args.folders)
-            saved = {}
+        args.folders, saved = portable.review_saved(library, saved, args.no_browser)
     roots = read_sources(args.folders, storage)
     names = portable.relative_roots(library, roots) if FROZEN else []
     cache = storage / "thumbnails"
-    slots = threading.BoundedSemaphore(3)
+    slots = threading.BoundedSemaphore(2)
     editing = threading.Lock()
     files = {
         k: (typ, asset(k))
@@ -349,7 +399,8 @@ if __name__ == "__main__":
     }
     if FROZEN:
         files[""] = (files[""][0], files[""][1].replace(b'id="actions" hidden', b'id="actions"'))
-    if saved.get("folders") and "items" in saved and all(x.get("source") in roots for x in saved["items"]):
+    if (names and saved.get("folders") == names
+            and guards.valid_snapshot(saved.get("items"), roots)):
         publish(saved["items"])
     elif sys.platform == "darwin" and FROZEN and not args.no_browser:
         import tkinter as tk
@@ -385,7 +436,8 @@ if __name__ == "__main__":
     print(
         f'{len(items):,} photos | {sum(r["lat"] is not None for r in items):,} on map'
     )
-    print(url, flush=True)
+    if args.no_browser:
+        print(url, flush=True)
     print("Leave this window open. Press Ctrl+C to stop.", flush=True)
     if not args.no_browser:
         webbrowser.open(url)

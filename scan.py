@@ -1,14 +1,10 @@
 """Read-only folder indexing. Only the local cache is writable."""
 
-import os, stat, hashlib, re, json, sqlite3, contextlib, time
+import os, hashlib, re, json, sqlite3, contextlib, time
 from datetime import datetime
 from pathlib import Path
-from PIL import Image
-
-
-def linked(p):
-    s = p.lstat()
-    return stat.S_ISLNK(s.st_mode) or bool(getattr(s, "st_file_attributes", 0) & 1024)
+import guards
+from guards import linked
 
 
 def coords(ex):
@@ -28,7 +24,7 @@ def coords(ex):
         if abs(a) <= 85 and abs(b) <= 180 and (a or b):
             return a, b
     except Exception:
-        pass
+        return None, None
     return None, None
 
 
@@ -53,16 +49,16 @@ def capture(ex, name):
 
 
 def inspect_photo(p):
-    with Image.open(p) as im:
+    with guards.picture(p) as im:
         w, h = im.size
         ex = im.getexif()
         if ex.get(274) in (5, 6, 7, 8):
             w, h = h, w
         dt, note = capture(ex, p.stem)
         lat, lon = coords(ex)
-        cam = str(ex.get(272) or "").strip(" \0")
+        cam = str(ex.get(272) or "").strip(" \0")[:256]
     hsh = hashlib.sha256()
-    with p.open("rb") as f:
+    with guards.reader(p, guards.MAX_BYTES) as f:
         for buf in iter(lambda: f.read(1024 * 1024), b""):
             hsh.update(buf)
     return dict(
@@ -94,19 +90,7 @@ def list_photos(base, label):
                 errors.append(e)
                 dirs.remove(d)
         for n in names:
-            if not n.startswith(".") and Path(n).suffix.lower() in {
-                ".jpg",
-                ".jpeg",
-                ".heic",
-                ".heif",
-                ".png",
-                ".gif",
-                ".webp",
-                ".tif",
-                ".tiff",
-                ".bmp",
-                ".avif",
-            }:
+            if not n.startswith(".") and Path(n).suffix.lower() in guards.FORMATS:
                 paths.append(parent / n)
     return paths, errors
 
@@ -120,7 +104,7 @@ class Progress:
     def __init__(self, batches, cache, relative, report=print):
         known = set()
         cache.mkdir(parents=True, exist_ok=True)
-        with contextlib.closing(sqlite3.connect(cache / "sources.sqlite")) as db:
+        with contextlib.closing(guards.connect(cache / "sources.sqlite")) as db:
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='photos'").fetchone():
                 known = {row[0] for row in db.execute("SELECT path FROM photos")}
         self.expected = {p for paths, _ in batches for p in paths if identity_for(p, relative) in known}
@@ -158,20 +142,18 @@ def index(base, label, cache, relative=None, batch=None, progress=None):
     result = []
     new = 0
     start = last = time.monotonic()
-    with contextlib.closing(sqlite3.connect(cache / "sources.sqlite")) as db:
+    with contextlib.closing(guards.connect(cache / "sources.sqlite")) as db:
         db.execute(
             "CREATE TABLE IF NOT EXISTS photos(path TEXT PRIMARY KEY, signature TEXT, data TEXT)"
         )
         for i, p in enumerate(paths, 1):
             hit = False
             try:
-                if (
-                    linked(p)
-                    or not p.is_file()
-                    or not p.resolve(strict=True).is_relative_to(base)
-                ):
-                    continue
+                rel = p.relative_to(base).as_posix()
+                p = guards.photo_path(base, rel)
                 st = p.stat()
+                if not 0 < st.st_size <= guards.MAX_BYTES:
+                    raise ValueError("Invalid photo length")
                 key = f"{st.st_size}:{st.st_mtime_ns}:{st.st_ctime_ns}:{st.st_ino}"
                 identity = identity_for(p, relative)
                 if relative is not None:
@@ -181,9 +163,13 @@ def index(base, label, cache, relative=None, batch=None, progress=None):
                     (identity, key),
                 ).fetchone()
                 if row:
-                    hit = True
-                    r = json.loads(row[0])
-                else:
+                    try:
+                        r = json.loads(row[0])
+                        guards.record(dict(r, source=label, path=rel, tags=""), {label: base})
+                        hit = True
+                    except (ValueError, KeyError, TypeError, RecursionError):
+                        hit = False
+                if not hit:
                     r = inspect_photo(p)
                     after = p.stat()
                     if (after.st_mtime_ns, after.st_size) != (
@@ -204,12 +190,12 @@ def index(base, label, cache, relative=None, batch=None, progress=None):
                 if "whatsapp" in str(p).lower() or "-wa" in p.name.lower():
                     tags.append("WhatsApp")
                 result.append(
-                    dict(
+                    guards.record(dict(
                         r,
                         path=p.relative_to(base).as_posix(),
                         source=label,
                         tags=", ".join(filter(None, tags)),
-                    )
+                    ), {label: base})
                 )
             except sqlite3.Error:
                 raise
