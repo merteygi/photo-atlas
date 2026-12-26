@@ -34,3 +34,9 @@
 
 !/audit_candidate.py
 !/test_candidate.py
+
+!/picker.py
+!/test_portable.py
+!/mac-arm64.lock
+!/mac-x86_64.lock
+!/.github/workflows/mac.yml

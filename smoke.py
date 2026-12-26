@@ -1,5 +1,6 @@
 """Run a disposable end-to-end check on a copy of the packaged application."""
 import json
+import sys
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,14 +13,21 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         app = root / "Portable Viewer"
-        shutil.copytree("dist/PhotoAtlas", app)
+        mac = sys.platform == "darwin"
+        if mac:
+            app = root / "PhotoAtlas"
+            app.mkdir()
+            exe = Path("dist/PhotoAtlas.app/Contents/MacOS/PhotoAtlas").resolve()
+        else:
+            shutil.copytree("dist/PhotoAtlas", app)
+            exe = app / "PhotoAtlas.exe"
         folder = root / "Test Pictures"
         folder.mkdir()
         image = folder / "test.jpg"
         Image.new("RGB", (40, 20), "blue").save(image)
         original = image.read_bytes()
         client = build_opener(ProxyHandler({}))
-        with subprocess.Popen([app / "PhotoAtlas.exe", "--no-browser", folder],
+        with subprocess.Popen([exe, "--no-browser", folder],
                               cwd=root, stdout=subprocess.PIPE, text=True) as proc:
             try:
                 url = next(line.strip() for line in proc.stdout
@@ -29,6 +37,15 @@ def main():
                         return response.read()
                 if len(json.loads(get("photos"))) != 1 or not get("img/180/0").startswith(b"\xff\xd8"):
                     raise RuntimeError("Preview failed")
+                from urllib.request import Request
+                from urllib.parse import urlsplit
+                second = folder / "second.jpg"
+                second.write_bytes(original)
+                request = Request(url+"refresh", method="POST", headers={
+                    "Origin": "http://" + urlsplit(url).netloc, "X-Atlas": "refresh"})
+                with client.open(request, timeout=15) as result:
+                    if result.status != 204 or len(json.loads(get("photos"))) != 2:
+                        raise RuntimeError("Refresh failed")
                 if image.read_bytes() != original or not (app / "PhotoAtlasData/sources.sqlite").is_file():
                     raise RuntimeError("Unexpected storage behavior")
             finally:

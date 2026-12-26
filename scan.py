@@ -78,7 +78,7 @@ def inspect_photo(p):
     )
 
 
-def index(base, label, cache):
+def index(base, label, cache, relative=None):
     # Normalize Windows short paths and other aliases before containment checks.
     base = Path(base).resolve(strict=True)
     paths = []
@@ -126,9 +126,13 @@ def index(base, label, cache):
                     continue
                 st = p.stat()
                 key = f"{st.st_size}:{st.st_mtime_ns}:{st.st_ctime_ns}:{st.st_ino}"
+                identity = str(p)
+                if relative is not None:
+                    identity = "ssd:" + p.relative_to(relative).as_posix()
+                    key = f"{st.st_size}:{st.st_mtime_ns}"
                 row = db.execute(
                     "SELECT data FROM photos WHERE path=? AND signature=?",
-                    (str(p), key),
+                    (identity, key),
                 ).fetchone()
                 if row:
                     r = json.loads(row[0])
@@ -142,7 +146,7 @@ def index(base, label, cache):
                         raise ValueError("File changed")
                     db.execute(
                         "INSERT OR REPLACE INTO photos VALUES (?,?,?)",
-                        (str(p), key, json.dumps(r)),
+                        (identity, key, json.dumps(r)),
                     )
                     new += 1
                 tags = ["photo", r["cam"], p.suffix[1:].upper(), r["note"], r["shape"]]

@@ -424,3 +424,17 @@ new ResizeObserver(()=>{
  $('picker').style.top=top+'px'
  $('picker').style.maxHeight='calc(100vh - '+(top+14)+'px)'
 }).observe(document.querySelector('header'))
+
+$('refresh').onclick=async function(){
+ this.disabled=true
+ this.textContent='Scanning…'
+ try{
+  const result=await fetch('refresh',{method:'POST',headers:{'X-Atlas':'refresh'}})
+  if(!result.ok)throw Error()
+  location.reload()
+ }catch{
+  this.disabled=false
+  this.textContent='Retry refresh'
+  alert('Could not refresh the library. Check that the selected folders are available.')
+ }
+}

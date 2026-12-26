@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def check(report, locked, folder, today, status):
-    if status not in (0, 1) or not (folder / "PhotoAtlas.exe").is_file():
+    if status not in (0, 1) or not any((folder / f).is_file() for f in ("PhotoAtlas.exe", "Contents/MacOS/PhotoAtlas")):
         raise ValueError("Audit or build failed")
     if any(part in p.name.lower() for p in folder.rglob("*")
            for part in ("imagemath", "imagingmath")):
@@ -34,12 +34,12 @@ def check(report, locked, folder, today, status):
 
 
 if __name__ == "__main__":
-    lock = Path("windows.lock")
+    lock = Path(sys.argv[1] if len(sys.argv)>1 else "windows.lock")
     packages = [tuple(line.split()[0].split("==")) for line in
                 lock.read_text().splitlines() if line.strip()]
     run = subprocess.run([sys.executable, "-m", "pip_audit", "--no-deps",
                           "--disable-pip", "--strict", "-r", str(lock),
                           "--format", "json"], stdout=subprocess.PIPE)
     print(run.stdout.decode())
-    check(json.loads(run.stdout), packages, Path("dist/PhotoAtlas"),
+    check(json.loads(run.stdout), packages, Path("dist/PhotoAtlas.app" if sys.platform=="darwin" else "dist/PhotoAtlas"),
           datetime.now(timezone.utc).date(), run.returncode)

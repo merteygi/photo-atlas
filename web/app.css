@@ -72,3 +72,13 @@ body.dark{color-scheme:dark}
 .dark #count h1{font-size:clamp(21px,2.1vw,34px);letter-spacing:-1px;font-weight:600}
 .dark #count p{font-size:13px}
 @media(max-width:850px){#switcher{bottom:16px}.dark #count{bottom:77px;left:10px}#switcher button{padding:9px 12px}#tools{right:8px}}
+
+#signature{position:fixed;right:9px;bottom:3px;z-index:1011;display:flex;align-items:center;gap:7px;font:11px/16px system-ui;color:#415069;border-radius:8px;padding:1px 6px;background:#ffffffdb}
+#signature a{color:inherit;text-decoration:none}
+#signature a:hover{text-decoration:underline}
+#refresh{font:inherit;padding:1px 5px;color:#075da8}
+.dark #signature{background:#101a2acc;color:#c5d0df}
+.dark #refresh{color:#98cdff}
+.leaflet-bottom.leaflet-right{right:auto;left:0}
+@media(max-width:850px){#switcher{bottom:27px}}
+@media(max-width:450px){.leaflet-control-attribution{font-size:9px!important}#signature{font-size:10px;right:2px;gap:2px}}

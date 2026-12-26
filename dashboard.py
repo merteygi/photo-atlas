@@ -10,6 +10,7 @@ from pillow_heif import register_heif_opener
 register_heif_opener()
 import scan
 import portable
+import picker
 import warnings
 
 warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -70,6 +71,23 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_POST(self):
+        if (not FROZEN or self.path != prefix + "refresh"
+                or self.headers.get_all("Host") != [host]
+                or self.headers.get("Origin") != "http://" + host
+                or self.headers.get("X-Atlas") != "refresh"):
+            return self.send_error(403)
+        if not editing.acquire(False):
+            return self.send_error(409)
+        try:
+            rebuild()
+            self.send_response(204)
+            self.end_headers()
+        except Exception:
+            self.send_error(500, "Refresh failed")
+        finally:
+            editing.release()
+
     def do_GET(self):
         try:
             if (self.headers.get_all("Host") != [host]
@@ -127,6 +145,25 @@ def read_sources(paths, storage):
     return roots
 
 
+def publish(rows):
+    global items
+    rows.sort(key=lambda x: x["stamp"], reverse=True)
+    body = json.dumps(rows, ensure_ascii=False).encode()
+    items = rows
+    files["photos"] = ("application/json", body)
+
+
+def rebuild():
+    rows = []
+    for label, base in roots.items():
+        if not base.is_dir() or scan.linked(base) or base.resolve() != base:
+            raise OSError("Photo folder unavailable")
+        rows.extend(scan.index(base, label, storage, library.parent if names else None))
+    if FROZEN:
+        portable.snapshot(storage, {"folders": names, "items": rows} if names else {})
+    publish(rows)
+
+
 if __name__ == "__main__":
     if FROZEN:
         from importlib.util import find_spec
@@ -137,6 +174,7 @@ if __name__ == "__main__":
         "folders", type=Path, nargs="*" if FROZEN else "+", help="One or more separate photo folders"
     )
     ap.add_argument("--port", type=int, default=8791)
+    ap.add_argument("--select", action="store_true", help="Choose folders again")
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
     port = args.port
@@ -147,24 +185,36 @@ if __name__ == "__main__":
     ).resolve()
     if storage.is_relative_to(HOME):
         sys.exit("Keep the cache outside the application directory.")
+    saved = {}
+    library = APP
     if FROZEN:
-        storage = APP / "PhotoAtlasData"
+        if sys.platform == "darwin":
+            if args.no_browser:
+                library = Path.cwd() / "PhotoAtlas"
+            else:
+                selected = picker.mac(False)
+                if not selected:
+                    sys.exit(0)
+                library = selected[0].resolve(strict=True)
+                if library.name.casefold() != "photoatlas":
+                    sys.exit("Choose the PhotoAtlas folder on the drive.")
+        storage = library / "PhotoAtlasData"
+    portable.check_cache(storage)
+    if FROZEN and not args.folders:
+        if not args.select:
+            saved = portable.snapshot(storage)
+            if saved.get("folders"):
+                try:
+                    args.folders = portable.restore(library, saved["folders"])
+                except (OSError, ValueError):
+                    saved = {}
         if not args.folders:
             args.folders = portable.choose()
     roots = read_sources(args.folders, storage)
-    portable.check_cache(storage)
+    names = portable.relative_roots(library, roots) if FROZEN else []
     cache = storage / "thumbnails"
     slots = threading.BoundedSemaphore(3)
-    items = []
-    try:
-        for label, base in roots.items():
-            items.extend(scan.index(base, label, storage))
-    except KeyboardInterrupt:
-        sys.exit("Scan paused. Run the same command to resume.")
-    items.sort(key=lambda x: x["stamp"], reverse=True)
-    print(
-        f'{len(items)-len(set(x["h"] for x in items)):,} repeated hashes. No files removed.'
-    )
+    editing = threading.Lock()
     files = {
         k: (typ, asset(k))
         for k, typ in (
@@ -178,10 +228,12 @@ if __name__ == "__main__":
             ("credits", "text/plain; charset=utf-8"),
         )
     }
-    files["photos"] = (
-        "application/json",
-        json.dumps(items, ensure_ascii=False).encode(),
-    )
+    if FROZEN:
+        files[""] = (files[""][0], files[""][1].replace(b'id="refresh" hidden', b'id="refresh"'))
+    if saved.get("folders") and "items" in saved:
+        publish(saved["items"])
+    else:
+        rebuild()
     prefix = "/" + secrets.token_urlsafe(24) + "/"
     try:
         server = Server(("127.0.0.1", port), Handler)
@@ -199,7 +251,19 @@ if __name__ == "__main__":
     if not args.no_browser:
         webbrowser.open(url)
     try:
-        server.serve_forever()
+        if sys.platform == "darwin" and FROZEN and not args.no_browser:
+            import tkinter as tk
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            ui = tk.Tk()
+            ui.title("Photo Atlas")
+            tk.Label(ui, text="Photo Atlas is running. Close to stop.").pack(padx=30, pady=14)
+            tk.Button(ui, text="Open browser", command=lambda: webbrowser.open(url)).pack()
+            tk.Button(ui, text="Quit", command=ui.destroy).pack(pady=12)
+            ui.mainloop()
+            server.shutdown()
+        else:
+            server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
