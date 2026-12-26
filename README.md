@@ -10,6 +10,16 @@
 
 [Try the demo](#quick-start) · [Explore](#explore) · [How it works](#how-it-works) · [Privacy](#local-data-and-privacy) · [Tests](#development)
 
+## Download Photo Atlas
+
+[Download v0.1.0 preview](https://github.com/merteygi/photo-atlas/releases/tag/v0.1.0) — no separate Python installation required for portable builds.
+
+- **Windows x64:** Download `PhotoAtlas-Windows-x64.zip`, verify its SHA-256 checksum, extract the entire archive into a fresh folder, and launch `PhotoAtlas.exe` from that folder. Do not run it directly inside the ZIP.
+- **macOS Intel:** Download `PhotoAtlas-x86_64.dmg`, verify its checksum, and open the disk image. Experimental; not tested on physical Mac hardware.
+- **Apple Silicon:** Not yet available in this release.
+
+These are unsigned previews, not production-ready builds. Do not bypass operating-system security controls. See the release notes for the outstanding Pillow dependency warning.
+
 ## Quick start
 
 Download and extract the project or clone it with Git. Use Python 3.10 or later. Run the following commands in the repository directory. Installation requires internet access. The viewer can then run offline.
