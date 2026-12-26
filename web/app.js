@@ -6,6 +6,27 @@ const map=L.map('map',{zoomControl:false,preferCanvas:true,minZoom:2,maxZoom:17,
 map.attributionControl.setPrefix('<a href="credits" target="_blank">Leaflet · Natural Earth · GeoNames</a>')
 const pins=L.layerGroup().addTo(map),labels=L.layerGroup().addTo(map)
 function add(p,tag,cls,t){let a=document.createElement(tag);a.className=cls||'';if(t)a.textContent=t;p.append(a);return a}
+let librarySize=0
+function coverage(){
+ const n=shown.length, gps=shown.filter(p=>p.lat!==null).length
+ const available=shown.filter(p=>p.estimate).length, active=geo.length-gps
+ const percent=v=>n?Math.round(v*100/n)+'%':''
+ $('libraryTotal').textContent=fmt(librarySize)+' unique photos'
+ $('selection').hidden=n===librarySize
+ $('selection').textContent=fmt(n)+' match your filters'
+ $('onMap').textContent=fmt(geo.length)+(n?' · '+percent(geo.length):'')
+ $('offMap').textContent=fmt(n-geo.length)+(n?' · '+(100-Math.round(geo.length*100/n))+'%':'')
+ $('gpsBar').style.width=(n?100*gps/n:0)+'%'
+ $('estimatedBar').style.width=(n?100*active/n:0)+'%'
+ $('breakdown').textContent=fmt(gps)+' with GPS · '+fmt(n-gps)+' without GPS'
+ $('estimateOption').hidden=!available
+ $('estimateLabel').textContent='Include '+fmt(available)+' estimate'+(available===1?'':'s')+' (≈)'
+}
+$('estimates').onchange=()=>show('places',true)
+function markPin(node,count,estimates){
+ node.classList.toggle('estimated',estimates>0)
+ node.title=fmt(count)+' photos'+(estimates?' · '+fmt(estimates)+' estimated':'')+' · Open place'
+}
 function fit(a){if(a.length)map.fitBounds(a.map(x=>[x.lat,x.lon]),{paddingTopLeft:[64,185],paddingBottomRight:[65,95],maxZoom:12})}
 function draw(){
  if(globeOn||!ready||mode!='places')return;
@@ -20,7 +41,7 @@ function draw(){
  }
  for(let g of groups){
   let a=g.a,lead=a[0],node=document.createElement('button');node.className='pin'
-  node.title=fmt(a.length)+' photos · '+lead.path.split('/').slice(-2,-1)
+  markPin(node,a.length,a.filter(p=>p.estimated).length)
   let img=add(node,'img');img.alt='Photo';let attempt=0;img.onerror=()=>{if(++attempt<Math.min(5,a.length))img.src='img/180/'+a[attempt].i};img.src='img/180/'+lead.i;add(node,'b','',fmt(a.length))
   L.DomEvent.disableClickPropagation(node);node.onclick=()=>{scope=a;show('area')}
   L.marker([lead.lat,lead.lon],{keyboard:false,icon:L.divIcon({className:'marker',html:node,iconSize:[70,70],iconAnchor:[35,74]})}).addTo(pins)
@@ -52,7 +73,6 @@ function draw(){
   place(lat,lon,name,pop>500000?'city major':'city',[w=>[-3,-8],w=>[-w+3,-8],w=>[-3,0],w=>[-w+3,0]])
  }
  $('total').textContent=fmt(groups.reduce((a,g)=>a+g.a.length,0))+' photos in view'
- $('subtitle').textContent=fmt(geo.length)+' mapped · '+fmt(shown.length-geo.length)+' without GPS'
  $('empty').hidden=groups.length>0
  $('empty').textContent=geo.length?'No photos here. Use ⌖ to fit all places.':shown.length?'No GPS for these photos. Open Library to view them.':'No matches. Try clearing filters.'
 }
@@ -111,7 +131,12 @@ function filter(){
   const seen=new Set()
   shown=shown.filter(p=>!seen.has(p.h)&&seen.add(p.h))
  }
- geo=shown.filter(p=>p.lat!==null)
+ geo=[]
+ for(const p of shown){
+  if(p.lat!==null)geo.push(p)
+  else if(p.estimate&&$('estimates').checked)geo.push({...p,...p.estimate,estimated:true})
+ }
+ if(mode==='places')coverage()
 }
 function show(m,reset=false){
  mode=m
@@ -157,16 +182,19 @@ function more(){
   const i=pos,p=shown[i],m=p.month||p.dt.slice(0,7)||'Unsorted'
   if(lastMonth!==m){lastMonth=m;add(main,'h2','',m==='Unsorted'?m:new Date(m+'-01T12:00:00').toLocaleString('en',{month:'long',year:'numeric'}));wall=add(main,'div','wall')}
   let tile=add(wall,'button','tile'),im=add(tile,'img');tile.title=p.source+' · '+p.path;im.loading='lazy';im.alt=p.path.split('/').pop();im.src='img/480/'+p.i
+  if(isEstimated(p))add(tile,'small','estimateBadge','≈ Estimated')
   add(tile,'span','',fav.has(p.h)?'♥':'');tile.onclick=()=>view(i)
  }
 }
 $('grid').onscroll=()=>{let e=$('grid');if(mode!='albums'&&pos<shown.length&&e.scrollHeight-e.scrollTop-e.clientHeight<700)more()}
 function star(){let yes=fav.has(shown[current].h);$('star').textContent=yes?'♥':'♡';$('star').classList.toggle('on',yes)}
+function isEstimated(p){return p.estimate&&$('estimates').checked}
 function view(n){
  current=(n+shown.length)%shown.length;let p=shown[current]
  $('viewer').hidden=false;$('title').textContent=(current+1)+' / '+fmt(shown.length)+'   ·   '+(p.dt||p.month||'Unknown date')
- $('meta').textContent=[p.source,p.path,p.cam,p.tags,p.note,p.copies].filter(Boolean).join('   ·   ')
- $('locate').hidden=p.lat===null;star()
+ $('meta').textContent=[isEstimated(p)?'≈ Estimated location · nearby GPS photos, no GPS in this file':'',p.source,p.path,p.cam,p.tags,p.note,p.copies].filter(Boolean).join('   ·   ')
+ $('locate').hidden=p.lat===null&&!isEstimated(p)
+ $('locate').title=isEstimated(p)?'Show estimated location':'Show on map';star()
  let im=$('large');im.className='';im.hidden=true;$('loading').textContent='Loading…'
  im.onload=()=>{im.hidden=false;$('loading').textContent=''};im.onerror=()=>{$('loading').textContent='Preview unavailable. Check the original file in the selected folder.'}
  im.src='img/2560/'+p.i
@@ -176,7 +204,7 @@ $('star').onclick=()=>{let p=shown[current];if(fav.has(p.h))fav.delete(p.h);else
 $('close').onclick=()=>{$('viewer').hidden=true;$('large').removeAttribute('src');if(mode==='faves')show('faves')}
 $('prev').onclick=()=>view(current-1);$('next').onclick=()=>view(current+1)
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
-$('locate').onclick=()=>{let p=shown[current];setFlat();$('close').click();show('places');map.setView([p.lat,p.lon],11)}
+$('locate').onclick=()=>{let p=shown[current];setFlat();$('close').click();show('places');map.setView([p.lat??p.estimate.lat,p.lon??p.estimate.lon],11)}
 $('closer').onclick=()=>{let list=geo;setFlat();show('places');fit(list)}
 $('back').onclick=()=>show(mode==='album'?'albums':'places')
 for(let k of ['places','library','albums','faves'])$(k).onclick=()=>show(k,k==='places')
@@ -275,6 +303,7 @@ function groupEarth(){
  }
  clusters.sort((a,b)=>b.photos.length-a.photos.length)
  for(const g of clusters){
+  g.estimates=g.photos.filter(p=>p.estimated).length
   let btn=g.node=add(targets,'button','pin'),img=add(btn,'img')
   btn.hidden=true;img.alt='';g.img=img
   let i=0;img.onerror=()=>{if(++i<Math.min(5,g.photos.length))img.src='img/180/'+g.photos[i].i}
@@ -296,13 +325,13 @@ function repaint(){
   if(z<.045||x<27||x>innerWidth-27||y<60||y>innerHeight-5){btn.hidden=true;continue}
   count+=g.photos.length
   const near=placed.find(a=>Math.abs(a.px-x)<61&&Math.abs(a.py-y)<63)
-  if(near){btn.hidden=true;near.visible=near.visible.concat(g.photos);continue}
-  g.px=x;g.py=y;placed.push(g);g.visible=g.photos
+  if(near){btn.hidden=true;near.visible=near.visible.concat(g.photos);near.approx+=g.estimates;continue}
+  g.px=x;g.py=y;placed.push(g);g.visible=g.photos;g.approx=g.estimates
   if(!g.img.src)g.img.src='img/180/'+g.photos[0].i
   btn.hidden=false;btn.style.transform='translate3d('+Math.round(x-29)+'px,'+Math.round(y-61)+'px,0)'
  }
- for(let g of placed)if(g.n!==g.visible.length){
-  g.n=g.visible.length;g.badge.textContent=fmt(g.n);g.node.title=fmt(g.n)+' photos · Open place'
+ for(let g of placed)if(g.n!==g.visible.length||g.lastApprox!==g.approx){
+  g.n=g.visible.length;g.badge.textContent=fmt(g.n);g.lastApprox=g.approx;markPin(g.node,g.n,g.approx)
  }
  $('total').textContent=fmt(count)+' photos in view'
 }
@@ -384,7 +413,6 @@ function globeMode(m,reset){
  $('sphere').classList.toggle('active',on);$('flat').classList.toggle('active',!on)
  if(!on)return false
  $('map').hidden=true;$('detailLevel').hidden=true
- $('subtitle').textContent=fmt(geo.length)+' mapped · '+fmt(shown.length-geo.length)+' without GPS'
  $('empty').hidden=!!geo.length;$('empty').textContent=shown.length?'No GPS for these photos. Open Library to view them.':'No matching photos'
  if(reset)homeEarth();else resizeSky()
  resume();return true
@@ -398,7 +426,7 @@ try{initEarth()}catch(error){console.warn(error);failGlobe()}
 Promise.all(['photos','world'].map(k=>fetch(k).then(r=>r.json()))).then(([data,world])=>{
  cities=world.cities;countries=world.countries
  L.geoJSON(world.land,{interactive:false,style:{color:'#becbbf',weight:.9,fillOpacity:1,fillColor:'#f6f5eb',smoothFactor:.6}}).addTo(map)
- items=data.map((p,i)=>({...p,i,year:(p.month||p.dt).slice(0,4),key:norm([p.source,p.path,p.tags,p.cam,p.dt,p.note].join(' '))}))
+ items=data.map((p,i)=>({...p,i,estimate:p.lat===null&&p.suggestion?{lat:p.suggestion[0],lon:p.suggestion[1]}:null,year:(p.month||p.dt).slice(0,4),key:norm([p.source,p.path,p.tags,p.cam,p.dt,p.note].join(' '))}))
  const sources=[...new Set(items.map(p=>p.source))].sort()
  if(sources.length>1){
   $('source').hidden=false
@@ -410,6 +438,7 @@ Promise.all(['photos','world'].map(k=>fetch(k).then(r=>r.json()))).then(([data,w
   if(!byHash.has(p.h))byHash.set(p.h,[])
   byHash.get(p.h).push(p)
  }
+ librarySize=byHash.size
  for(const group of byHash.values())if(group.length>1){
   const summary=group.length+' copies · '+[...new Set(group.map(p=>p.source))].join(', ')
   for(const p of group)p.copies=summary

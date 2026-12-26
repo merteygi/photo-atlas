@@ -153,10 +153,59 @@ def read_sources(paths, storage):
     return roots
 
 
+def suggest_locations(rows):
+    """Add display-only suggestions to copies. Never promote a suggestion to GPS."""
+    from collections import defaultdict
+    from datetime import datetime
+    from math import radians, sin, cos, sqrt, asin
+
+    groups = defaultdict(list)
+    result = [dict(row) for row in rows]
+    for row in result:
+        row.pop("suggestion", None)
+        model = row.get("cam", "").strip().casefold()
+        if row.get("note") != "EXIF" or model in ("", "unknown", "unknown camera"):
+            continue
+        try:
+            when = datetime.fromisoformat(row["stamp"])
+        except (ValueError, KeyError):
+            continue
+        group = (row["source"], row["path"].rpartition("/")[0], model, when.date())
+        groups[group].append((when, row))
+
+    for group in groups.values():
+        group.sort(key=lambda pair: pair[0])
+        anchors = []
+        seen = set()
+        for i, (t, p) in enumerate(group):
+            key = (t, p["lat"], p["lon"])
+            if p["lat"] is not None and key not in seen:
+                anchors.append((i, t, p))
+                seen.add(key)
+        times = [t for _, t, _ in anchors]
+        for j in range(1, len(anchors)):
+            lo, start, a = anchors[j-1]
+            hi, end, b = anchors[j]
+            if hi == lo + 1 or a["h"] == b["h"] or not 0 < (end-start).total_seconds() <= 120:
+                continue
+            if (j >= 2 and times[j-2] == start) or (j+1 < len(times) and times[j+1] == end):
+                continue
+            y1, y2 = radians(a["lat"]), radians(b["lat"])
+            dx = radians(b["lon"] - a["lon"])
+            v = sin((y2-y1)/2)**2 + cos(y1)*cos(y2)*sin(dx/2)**2
+            if 12742000 * asin(sqrt(min(1, v))) > 50:
+                continue
+            for when, row in group[lo+1:hi]:
+                if start < when < end and row["lat"] is None:
+                    near = a if when-start <= end-when else b
+                    row["suggestion"] = [near["lat"], near["lon"]]
+    return result
+
+
 def publish(rows):
     global items
     rows.sort(key=lambda x: x["stamp"], reverse=True)
-    body = json.dumps(rows, ensure_ascii=False).encode()
+    body = json.dumps(suggest_locations(rows), ensure_ascii=False).encode()
     items = rows
     files["photos"] = ("application/json", body)
 

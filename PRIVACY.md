@@ -7,3 +7,5 @@ The portable build stores file paths, hashes, dates, camera and GPS metadata in 
 Source runs use the normal per-user cache. Favourites and view settings stay in browser storage on that computer. Browser history and operating system traces may remain. Use only computers and drives you trust. Never share a used application directory, database, thumbnails or logs containing private paths.
 
 The optional designer link opens the public GitHub repository without sending the dashboard referrer. Clicking it contacts GitHub. No external badge, font or tracking script is loaded for this credit.
+
+Location suggestions are computed locally from existing metadata and passed to the local viewer in memory. The map shows them only when enabled. They are never saved to the source files, SQLite catalogue or thumbnail cache.

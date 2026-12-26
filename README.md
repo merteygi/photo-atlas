@@ -105,3 +105,9 @@ Use Ctrl on Windows or Command on macOS to pick multiple folders. Shift selects 
 The app remembers photo folders under the same parent as PhotoAtlas, including nested folders elsewhere on that drive. If any selection falls outside that tree, choose folders again on the next launch. Remembered libraries open the last snapshot. Use **Refresh** to find additions, edits and removals. **Folders** requests a new selection at the next launch. The finish estimate adapts as the scanner learns how long new and cached files take. It excludes listing time and final database writes.
 
 Portable refresh checks relative paths, file size and modification time. Replacing a file without changing either attribute can leave stale previews. For a full rebuild close the viewer and move PhotoAtlasData to a safe backup location first.
+
+### Reading the map
+
+Places counts each distinct file hash once. The headline shows the full library. If filters narrow the selection, the counts and percentages below refer to matching photos. On map includes locations outside the current viewport. Photos in view changes with zoom and rotation. All photos remain accessible through Library.
+
+**Include estimates** is off by default and appears only when there are candidates. A photo without GPS must have an EXIF capture time strictly between two GPS images in the same source, folder, day and camera model. Those images must be at most two minutes and 50 metres apart. The viewer uses the nearer photo in time. An amber ≈ indicates that a marker includes estimates. Individual previews identify estimated photos. Different devices can share a model, and camera clocks can be wrong. Treat estimates as suggestions. No GPS tags are written.
